@@ -4,13 +4,16 @@ A compact offline Windows desktop application for inspecting and post-processing
 
 ## Features
 
-- Load G-code from disk and inspect it line by line
+- Load G-code from disk or drag a file directly onto the window
+- Use a right-hand settings panel beside the comparison grid, then click **Convert** to apply active settings
 - Parse common modal G-code state for absolute/relative motion, units, spindle state and feed rate
 - Compare original and processed output in a single aligned table
+- Use a built-in dark mode and toggle back to a light theme at any time
 - Convert eligible travel-only moves to true G0 rapid moves
 - Apply feed and spindle overrides, XYZ offsets and custom replacement rules
 - Insert configurable start and end code
 - Replace tool-change commands with a manual tool-change sequence
+- Use shortcut buttons to quickly edit the loaded source document (fast-travel Z, plunge feed, spindle speed, safe start block, and line numbering)
 - Validate transformations conservatively and warn on unsafe cases
 - Save modified output to a new file without overwriting the original
 - Package as a standalone Windows .exe with PyInstaller

@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Tuple
 
-from .parser import parse_program
+from .parser import parse_program, parse_tokens
 
 
 @dataclass
@@ -131,6 +131,11 @@ def process_program(program_text: str, settings: ProcessSettings | None = None) 
         modified = _apply_replacement_rules(modified, settings.replacement_rules)
         modified = _replace_tool_change(modified, settings)
 
+        if modified != row.raw and status == 'UNCHANGED':
+            status = 'MODIFIED'
+            reason = 'Adjusted by active settings'
+            severity = 'INFO'
+
         if 'G0' in modified.upper() and 'F' in modified.upper() and settings.safe_rapid_conversion:
             warnings.append(f'Line {row.source_line_number}: rapid conversion retained a feed-value for review.')
 
@@ -159,3 +164,117 @@ def get_job_statistics(program_text: str) -> Dict[str, float]:
         if row.meaning == 'Rapid move':
             stats['rapid_lines'] += 1
     return stats
+
+
+def set_fast_travel_z(program_text: str, z_height: float) -> Tuple[str, int]:
+    lines = program_text.splitlines()
+    output: List[str] = []
+    changed = 0
+    z_pattern = re.compile(r'([Zz])\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)')
+
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith('(') or stripped.startswith(';'):
+            output.append(line)
+            continue
+
+        tokens = parse_tokens(stripped.upper())
+        if 'G' in tokens and tokens['G'] == 0:
+            if z_pattern.search(line):
+                updated = z_pattern.sub(f'Z{z_height:g}', line, count=1)
+            else:
+                updated = f'{line.rstrip()} Z{z_height:g}'
+            if updated != line:
+                changed += 1
+            output.append(updated)
+        else:
+            output.append(line)
+
+    return '\n'.join(output), changed
+
+
+def set_spindle_speed(program_text: str, spindle_speed: float) -> Tuple[str, int]:
+    lines = program_text.splitlines()
+    output: List[str] = []
+    changed = 0
+    s_pattern = re.compile(r'([Ss])\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)')
+
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith('(') or stripped.startswith(';'):
+            output.append(line)
+            continue
+
+        tokens = parse_tokens(stripped.upper())
+        if 'M' in tokens and int(round(tokens['M'])) in {3, 4}:
+            if s_pattern.search(line):
+                updated = s_pattern.sub(f'S{spindle_speed:g}', line, count=1)
+            else:
+                updated = f'{line.rstrip()} S{spindle_speed:g}'
+            if updated != line:
+                changed += 1
+            output.append(updated)
+        else:
+            output.append(line)
+
+    return '\n'.join(output), changed
+
+
+def set_plunge_feed(program_text: str, feed_rate: float) -> Tuple[str, int]:
+    lines = program_text.splitlines()
+    output: List[str] = []
+    changed = 0
+    f_pattern = re.compile(r'([Ff])\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)')
+
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith('(') or stripped.startswith(';'):
+            output.append(line)
+            continue
+
+        tokens = parse_tokens(stripped.upper())
+        is_linear_move = 'G' in tokens and int(round(tokens['G'])) == 1
+        has_plunge_z = 'Z' in tokens and tokens['Z'] < 0
+        if is_linear_move and has_plunge_z:
+            if f_pattern.search(line):
+                updated = f_pattern.sub(f'F{feed_rate:g}', line, count=1)
+            else:
+                updated = f'{line.rstrip()} F{feed_rate:g}'
+            if updated != line:
+                changed += 1
+            output.append(updated)
+        else:
+            output.append(line)
+
+    return '\n'.join(output), changed
+
+
+def insert_safe_start_block(program_text: str, safe_start_lines: List[str]) -> Tuple[str, int]:
+    block = [line.strip() for line in safe_start_lines if line.strip()]
+    if not block:
+        return program_text, 0
+    prefix = '\n'.join(block)
+    if not program_text.strip():
+        return prefix, len(block)
+    return f'{prefix}\n{program_text}', len(block)
+
+
+def normalize_line_numbers(program_text: str, start: int = 10, step: int = 10) -> Tuple[str, int]:
+    lines = program_text.splitlines()
+    output: List[str] = []
+    number = start
+    changed = 0
+    n_pattern = re.compile(r'^\s*[Nn]\d+\s*')
+
+    for line in lines:
+        if not line.strip():
+            output.append(line)
+            continue
+        body = n_pattern.sub('', line, count=1).strip()
+        updated = f'N{number} {body}'
+        if updated != line:
+            changed += 1
+        output.append(updated)
+        number += step
+
+    return '\n'.join(output), changed
