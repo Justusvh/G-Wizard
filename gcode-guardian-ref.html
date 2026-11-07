@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>G-Code Guardian — Single-File Reference</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #15181e;
+    --panel2: #1b1f27;
+    --line: #272c36;
+    --ink: #e8ebf0;
+    --dim: #98a1b0;
+    --amber: #f5a623;
+    --ok: #38b48b;
+    --warn: #e8a33d;
+    --bad: #e0574f;
+    --mono: IBM Plex Mono, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f7fb;
+      --panel: #ebeef4;
+      --panel2: #d0d8e4;
+      --line: #c1cdc9;
+      --ink: #1b2631;
+      --dim: #5a6a7a;
+    }
+  }
+  * { box-sizing: border-box }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15.5px/1.6 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 840px; margin: 0 auto; padding: 56px 36px 100px }
+
+  header.top { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 20px }
+  .kicker { font: 600 11.5px/1 var(--sans); letter-spacing: .19em; text-transform: uppercase; color: var(--amber) }
+  h1 { font-size: 38px; line-height: 1.08; margin: 14px 0 12px; letter-spacing: -.022em }
+  h2 { font-size: 21px; margin: 50px 0 6px; letter-spacing: -.009em; padding-left: 14px; border-left: 4px solid var(--amber) }
+  .sub { color: var(--dim); max-width: 68ch; line-height: 1.6 }
+
+  h3 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .12em; color: var(--dim); margin: 30px 0 10px }
+  h4 { font-size: 13px; margin: 20px 0 5px }
+
+  p { margin: 11px 0 }
+  ul, ol { margin: 11px 0 11px 26px; padding: 0 }
+  li { margin: 5.5px 0 }
+
+  code { font-family: var(--mono); font-size: 13px; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 3px 7px }
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 16px 20px; overflow: auto; font-family: var(--mono); font-size: 13.5px; line-height: 1.6 }
+  pre code { background: none; border: 0; padding: 0 }
+
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top }
+  th { color: var(--dim); font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; font-weight: 600 }
+
+  tr:not(:last-child) td { padding-bottom: 14px }
+
+  strong { color: var(--ink) }
+
+  .note { border: 1px solid var(--line); background: var(--panel); border-radius: 9px; padding: 15px 17px; color: var(--dim); font-size: 14.5px; margin: 16px 0 }
+  .note b { color: var(--ink) }
+
+  .tag { display: inline-block; font: 600 10.5px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; border-radius: 999px; padding: 5px 10px; border: 1px solid var(--line); color: var(--dim) }
+  .tag.a { background: rgba(245,166,35,.14); color: var(--amber); border-color: rgba(245,166,35,.38) }
+  .tag.o { background: rgba(56,180,139,.14); color: var(--ok); border-color: rgba(56,180,139,.38) }
+  .tag.b { background: rgba(224,87,79,.14); color: var(--bad); border-color: rgba(224,87,79,.38) }
+  .tag.w { background: rgba(232,163,61,.14); color: var(--warn); border-color: rgba(232,163,61,.38) }
+  .tag.n { background: rgba(152,161,176,.14); color: var(--dim); border-color: rgba(152,161,176,.38) }
+
+  pre.diagram { color: var(--dim); line-height: 1.4; overflow-x: auto }
+  .diagram-block { white-space: pre-wrap; margin-bottom: 14px }
+
+  footer { margin-top: 72px; border-top: 1px solid var(--line); padding-top: 20px; color: var(--dim) }
+
+  @media print {
+    body { background: #fff; color: #111; font-size: 11.5pt }
+    .wrap { max-width: none; padding: 0 }
+    pre, code, th, td { border-color: #ccc }
+    h2 { border-color: #111 }
+    h3 { color: #444 }
+    strong { color: #000 }
+    .tag { background: none; color: #000; border-color: #ccc }
+  }
+
+  @media (max-width: 680px) {
+    .wrap { padding: 28px 18px 60px }
+    h1 { font-size: 30px }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <div class="kicker">Single-file reference · self-contained</div>
+  <h1>G-Code Guardian</h1>
+  <p class="sub">A client-only CNC post-processor workbench — complete specification in one HTML file. No external dependencies, no build step, no network requests. Open it directly from your computer.</p>
+</header>
+
+<h2>The offline workbench</h2>
+<p class="note"><strong>What "offline" means.</strong> The hosted version uses a database and private object storage. The offline file stores profiles and job summaries in <code>localStorage</code>, keeps the loaded file only in memory, and produces output through the browser's native download. Nothing is ever uploaded. Files can exceed roughly 5 MB (browser localStorage limit), which shows a message instead of failing silently.</p>
+
+<h2>Two files in the workspace</h2>
+<table>
+  <tr><th>File</th><th>Purpose</th></tr>
+  <tr><td><code>project-brief.html</code></td><td>This document — read, print, or share. Contains all specifications.</td></tr>
+  <tr><td><code>gcode-workbench.html</code></td><td>The actual workbench — same behavior as the hosted app, with offline storage.</td></tr>
+</table>
+
+<h3>Key difference: offline vs hosted</h3>
+<ul>
+  <li><strong>Hosted:</strong> Profiles and job history stored in a database; original G-code and processed output stored in private object storage.</li>
+  <li><strong>Offline:</strong> Profiles and job summaries in browser <code>localStorage</code>; loaded file kept only in memory; output generated via Blob download.</li>
+  <li>Consequently: saved jobs are visible only in the browser/profile you saved them to; clearing browser data removes them; very large jobs can exceed localStorage quota (~5 MB).</li>
+</ul>
+
+<hr style="border-top: 1px solid var(--line); margin: 32px 0">
+
+<section id="core-concepts">
+  <h2>Core concepts</h2>
+
+  <h3>Items, keys and rows</h3>
+  <p>The pipeline never works on an array of strings. It works on <strong>items</strong>:</p>
+  <pre><code>{ key: "l0", source: 123, original: "G1 X40 F1000", text: "G1 X40 F1000", gen: false, notes: "" }</code></pre>
+
+  <ul>
+    <li><strong>key</strong> — stable identity. Original lines are <code>l0…lN</code>; generated lines derive from parent (<code>l7-tc0</code>, <code>start-2</code>). Everything addresses lines by key, never index.</li>
+    <li><strong>text</strong> — current text. <code>null</code> means removed.</li>
+    <li><strong>source</strong> — original line number, or <code>null</code> for generated lines.</li>
+    <li><strong>gen</strong> — true for anything the tool invented. Section splitter ignores generated comments.</li>
+    <li><strong>notes</strong> — human explanations shown under selected lines.</li>
+  </ul>
+
+  <p>At the end each item becomes a <strong>row</strong>:</p>
+  <pre><code>{ key: "l0", lineNo: 1, newLineNo: 2, original: "G1 X40...", modified: "G1 X40 F500", removed: false, added: false, changed: true, hidden: false, notes: "Feed scaled by 50%", explain: "" }</code></pre>
+
+  <h3>Three states of a line</h3>
+  <ul>
+    <li><strong>Unchanged</strong> — row marked as such in the compare view.</li>
+    <li><strong>Changed (retagged, rewritten, offset)</strong> — amber highlight.</li>
+    <li><strong>Removed</strong> — line deleted, appears struck-through in original column.</li>
+    <li><strong>Added (generated)</strong> — new lines like expanded tool changes.</li>
+  </ul>
+</section>
+
+<section id="pipeline">
+  <h2>Processing pipeline</h2>
+  <p>Each stage receives the item list and may rewrite <code>text</code>, set it to <code>null</code>, or insert generated items.</p>
+
+  <ol>
+    <li><strong>Start & Stop blocks</strong> — detect boundaries, remove or keep, insert startup/shutdown blocks.</li>
+    <li><strong>Tool changes</strong> — expand each <code>M6</code> into a multi-line block.</li>
+    <li><strong>Offsets</strong> — shift absolute coordinates (skipped on <code>G53</code>, inside <code>G91</code>).</li>
+    <li><strong>Feed & Speed</strong> — scale F and S words, clamp against maximum.</li>
+    <li><strong>Coolant</strong> — rewrite/strip M7/M8/M9 commands.</li>
+    <li><strong>Rapids</strong> — convert G1 → G0 where safe travel occurs (section 7).</li>
+    <li><strong>Manual edits</strong> — apply rewritten and deleted lines, line moves, inserted blocks.</li>
+    <li><strong>Sections</strong> — split into bands: Setup, Cut, Move, Toolchange; reorder, hide, delete, collapse.</li>
+  </ol>
+
+  <p class="note">Order matters. Manual edits apply after automatic steps so a hand edit always wins. Sections run last so they see the final text.</p>
+</section>
+
+<section id="settings">
+  <h2>Processing steps and settings</h2>
+  <p>All defaults shown below. Every switch affects output immediately — no "Apply" button.</p>
+
+  <h3>5.1 Rapid moves (G0 conversion)</h3>
+  <table>
+    <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+    <tr><td>Enabled</td><td class="num">on</td><td>Turn on/off the G1 → G0 conversion.</td></tr>
+    <tr><td>Safe Z (mm)</td><td class="num">5</td><td>Travel is considered clear above this height.</td></tr>
+    <tr><td>Minimum length</td><td class="num">0</td><td>Moves shorter than this stay as G1.</td></tr>
+    <tr><td>Auto-detect safe Z</td><td>off</td><td>Scans free XY rapids for common Z levels.</td></tr>
+  </table>
+
+  <h3>5.2 Start & Stop blocks</h3>
+  <table>
+    <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+    <tr><td>Start mode</td><td class="num">replace</td><td><code>replace</code> deletes header and inserts block; <code>add</code> prepends; <code>keep</code> ignores.</td></tr>
+    <tr><td>Startup code</td><td class="num">see below</td><td>One line per instruction.</td></tr>
+    <tr><td>Detect start</td><td class="num">auto</td><td>Finds setup blocks (units, distance mode, plane, work offset, feed/speed, tool, spindle/coolant off, homing, Z-only retracts).</td></tr>
+    <tr><td>End mode</td><td class="num">replace</td><td>Replace tail with shutdown block.</td></tr>
+    <tr><td>Shutdown code</td><td class="num">see below</td><td>One line per instruction.</td></tr>
+  </table>
+
+  <pre><code># Startup: G21 / G90 / G94 / G17 / G54 / M5
+# Shutdown:   M5 / M9 / G0 Z10 / M30</code></pre>
+
+  <h3>5.3 Feed & Speed</h3>
+  <table>
+    <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+    <tr><td>Feed %</td><td class="num">100</td><td>Multiplies F words, rounded to 0.1.</td></tr>
+    <tr><td>Spindle %</td><td class="num">100</td><td>Multiplies S words, rounded to whole number.</td></tr>
+    <tr><td>Cap feed at</td><td class="num">off</td><td>Clamps F above threshold (off = no cap).</td></tr>
+  </table>
+
+  <h3>5.4 Coolant</h3>
+  <table>
+    <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+    <tr><td>Enabled</td><td class="num">off</td><td>Turn on/off coolant processing.</td></tr>
+    <tr><td>Mode</td><td class="num">off</td><td><code>off</code> rewrites M7/M8 → M9; <code>mist</code> to M7; <code>flood</code> to M8; <code>remove</code> drops command; <code>keep</code> ignores.</td></tr>
+  </table>
+
+  <h3>5.5 Coordinate offset</h3>
+  <table>
+    <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+    <tr><td>Enabled</td><td class="num">off</td><td>Add offset to all absolute X/Y/Z motion.</td></tr>
+    <tr><td>Shift X / Y / Z</td><td class="num">0 / 0 / 0</td><td>Added to absolute coordinates. Skipped on <code>G53</code>, inside <code>G91</code>.</td></tr>
+  </table>
+
+  <h3>5.6 Manual tool change (M6)</h3>
+  <table>
+    <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+    <tr><td>Enabled</td><td class="num">off</td><td>Add explicit T-change blocks.</td></tr>
+    <tr><td>Change X / Y</td><td class="num">0 / 0</td><td>Park position for tool change.</td></tr>
+    <tr><td>Clearance Z</td><td class="num">10</td><td>Retract height before travel.</td></tr>
+    <tr><td>Restart spindle after</td><td class="num">on</td><td>Add M3 if next 12 blocks don't start spindle.</td></tr>
+  </table>
+
+  <pre><code># Expanded M6:
+#   --- TOOL CHANGE T3 ---
+#   G0 Z10               ; retract
+#   G0 X0 Y0             ; travel to park position
+#   M5                   ; spindle off
+#   M0 (Change to T3)
+#   [Optional if spindle was on]
+#   M3 S12000</code></pre>
+
+  <h3>5.7 Machine limits (for time estimates and warnings)</h3>
+  <table>
+    <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+    <tr><td>Rapid rate</td><td class="num">5000 mm/min</td><td>Used for time calculations.</td></tr>
+    <tr><td>Envelope X / Y</td><td class="num">±300 / ±800</td><td>Positions beyond this warn.</td></tr>
+    <tr><td>Minimum Z</td><td class="num">-100 mm</td><td>Rapids below this are errors.</td></tr>
+    <tr><td>Max feed</td><td class="num">6000 mm/min</td><td>F above this warns.</td></tr>
+  </table>
+
+  <h3>5.8 Checker rules (silenced by switch)</h3>
+  <table>
+    <tr><th>Rule</th><th>Silences</th></tr>
+    <tr><td>Ignore spindle state</td><td>"Cutting with spindle off"</td></tr>
+    <tr><td>Ignore missing feed</td><td>"Cutting without feed rate"</td></tr>
+    <tr><td>Ignore rapids below safe Z</td><td>Rapid-below-safe-Z warning</td></tr>
+    <tr><td>Ignore machine limits</td><td>Envelope/min-Z findings</td></tr>
+  </table>
+
+  <p class="note">A silenced check produces no finding anywhere.</p>
+</section>
+
+<section id="maths">
+  <h2>Rapid conversion algorithm</h2>
+  <p>The algorithm uses two simple rules:</p>
+  <pre><code>dxy = sqrt((to.x - from.x)² + (to.y - from.y)²)
+dz  = to.z - from.z
+
+# Is this straight up?
+straightUp = dxy &lt; 0.001 AND dz &gt; 0
+
+# Is it safe travel?
+safe = to.z &ge; safeZ AND (straightUp OR from.z &ge; safeZ)
+
+# Long enough move?
+longEnough = sqrt(dxy² + dz²) &ge; minimum length
+
+# Decision:
+if block has no axis:        remember mode, do nothing
+if motion is 0 or 1:         forget mode (arc/canned cycle)
+if block doesn't move:      remember explicit mode, do nothing
+if explicit G0:             leave as-is
+if safe AND long enough:    retag to G0, output = rapid
+else if source was G1 and output &ne; feed: retag to G1 (modal repair)
+output mode = feed</code></pre>
+
+  <h3>Two details that matter</h3>
+  <ol>
+    <li><strong>Track output mode, not input.</strong> Once a retract is rewritten to G0, the next bare <code>Z-1</code> block would inherit rapid in modal state — so it must be explicitly retagged to G1. This is the most common failure mode in naive converters.</li>
+    <li><strong>Retag, never rebuild.</strong> Only the G word changes; F, other words, and comments survive byte-for-byte.</li>
+  </ol>
+</section>
+
+<section id="sections">
+  <h2>Sections and time estimation</h2>
+
+  <h3>When a new section opens</h3>
+  <table>
+    <tr><th>Opens when</th><th>Section kind</th></tr>
+    <tr><td>All lines before first cut</td><td><span class="tag">Setup</span> — grey</td></tr>
+    <tr><td>First feed move in non-cut section</td><td><span class="tag a">Cut</span> — amber</td></tr>
+    <tr><td>Operation comment after code has run</td><td><span class="tag a">Cut</span> — title from comment</td></tr>
+    <tr><td>Rapid after cut, landing &gt;0.5 mm from last cut</td><td><span class="tag o">Move</span> — green</td></tr>
+    <tr><td>M6 after cutting/travelling/in tool change</td><td><span class="tag b">Toolchange</span> — red</td></tr>
+  </table>
+
+  <p class="note">Why the 0.5 mm test: Peck cycles retract and re-plunge at the same XY without travel. Treating this as travel would fracture a drilling block into noise. Comments from expanded tool changes are ignored by splitter.</p>
+
+  <h3>Time estimation</h3>
+  <p>For each move: distance ÷ feed (or ÷ rapid rate) × 60 seconds. Summed per section and globally. Arc length uses chord-plus-sagitta for I/J arcs, true arc length for R arcs. Inches multiplied by 25.4 first.</p>
+  <p class="note">These are estimates only — acceleration, corners, and pauses not modelled.</p>
+</section>
+
+<section id="checker">
+  <h2>The checker (findings)</h2>
+
+  <table>
+    <tr><th>Code</th><th>Severity</th><th>Description</th></tr>
+    <tr><td><code>no-units</code></td><td class="tag.w">warning</td><td>Motion before G20/G21</td></tr>
+    <tr><td><code>no-distance-mode</code></td><td class="tag.w">warning</td><td>Motion before G90/G91</td></tr>
+    <tr><td><code>no-spindle</code></td><td class="tag.b">error</td><td>Cutting with spindle off</td></tr>
+    <tr><td><code>no-feed</code></td><td class="tag.b">error</td><td>Cutting without feed rate</td></tr>
+    <tr><td><code>feed-over-max</code></td><td class="tag.w">warning</td><td>F above machine maximum</td></tr>
+    <tr><td><code>rapid-below-safe</code></td><td class="tag.w">warning</td><td>Rapid ending below safe Z</td></tr>
+    <tr><td><code>outside-envelope</code></td><td class="tag.w">warning</td><td>X/Y beyond envelope</td></tr>
+    <tr><td><code>below-min-z</code></td><td class="tag.b">error</td><td>Rapid below minimum Z</td></tr>
+    <tr><td><code>canned-cycle</code></td><td class="tag.b">error</td><td>G81–G89 not supported by FluidNC/hobby controllers</td></tr>
+    <tr><td><code>arc-no-centre</code></td><td class="tag.b">error</td><td>Arc with no I/J and no R</td></tr>
+    <tr><td><code>arc-mixed</code></td><td class="tag.w">warning</td><td>Arc with both I/J and R</td></tr>
+    <tr><td><code>tool-change-no-pause</code></td><td class="tag.w">warning</td><td>M6 with no M0 after it</td></tr>
+    <tr><td><code>no-end</code></td><td class="tag.w">warning</td><td>No M2/M30 anywhere</td></tr>
+    <tr><td><code>spindle-left-on</code></td><td class="tag.w">warning</td><td>Ends with spindle running</td></tr>
+    <tr><td><code>g92-shift</code></td><td class="tag.n">note</td><td>G92 shifts coordinate system (often left behind)</td></tr>
+  </table>
+
+  <p class="note">Errors block "clean" sign-off. Warnings do not.</p>
+</section>
+
+<section id="editing">
+  <h2>Editing, selection and undo</h2>
+
+  <h3>Manual edits (four collections)</h3>
+  <ul>
+    <li><strong>edits</strong> — <code>{ key: "new text" }</code> or <code>null</code> for delete.</li>
+    <li><strong>inserts</strong> — <code>[{ id, afterKey, text }]</code> for hand-typed blocks.</li>
+    <li><strong>moves</strong> — <code>[{ key, dir }]</code>, applied in order.</li>
+    <li><strong>cuts</strong> — <code>{ order, hidden, deleted, inserts, collapsed }</code> for sections.</li>
+  </ul>
+
+  <h3>Selection mechanics</h3>
+  <ul>
+    <li>Click a row to select it; drag down to select a range; Shift-click to extend from anchor. Clicking empty clears selection.</li>
+  </ul>
+
+  <h3>Undo/redo stack</h3>
+  <p>Every mutation pushes a deep copy of the four collections onto an undo stack (80 entries), swaps live state with top of stack, and clears redo. <code>Ctrl/⌘+Z</code> undoes; <code>Ctrl+Y</code>/<code>⇧⌘Z</code> redoes. All inputs during editing ignore these commands.</p>
+</section>
+
+<section id="statistics">
+  <h2>Statistics (before vs after)</h2>
+
+  <table>
+    <tr><th>Metric</th><th>Definition</th></tr>
+    <tr><td>Lines</td><td>Count of non-empty blocks</td></tr>
+    <tr><td>Runtime</td><td>Σ distance ÷ feed × 60 (or ÷ rapid rate)</td></tr>
+    <tr><td>Cut distance</td><td>Σ length of feed moves that aren't pure plunges</td></tr>
+    <tr><td>Rapid distance</td><td>Σ length of every G0</td></tr>
+    <tr><td>Plunge distance</td><td>Σ feed moves straight down with no XY travel</td></tr>
+    <tr><td>Arcs</td><td>Count of G2/G3</td></tr>
+    <tr><td>Tool changes / Pauses</td><td>Count of M6 / M0</td></tr>
+    <tr><td>Feed range</td><td>Min/max F actually used</td></tr>
+    <tr><td>Spindle range</td><td>Min/max S actually used</td></tr>
+    <tr><td>X extent</td><td>Span of all commanded moves</td></tr>
+    <tr><td>Y extent</td><td>Span of all commanded moves</td></tr>
+    <tr><td>Z range</td><td>Min/max commanded Z</td></tr>
+  </table>
+
+  <p class="note">Regressions (metrics higher after) are red; improvements (lower after) are green.</p>
+</section>
+
+<section id="data-model">
+  <h2>Data model and storage</h2>
+
+  <h3>MachineProfile</h3>
+  <table>
+    <tr><th>Field</th><th>Type</th><th>Notes</th></tr>
+    <tr><td><code>name</code></td><td>string, required</td><td>e.g. "My Machine · FluidNC"</td></tr>
+    <tr><td><code>config</code></td><td>object</td><td>All settings + checker rules</td></tr>
+    <tr><td><code>notes</code></td><td>string</td><td>Free text (hosted version only)</td></tr>
+  </table>
+
+  <h3>GcodeJob</h3>
+  <table>
+    <tr><th>Field</th><th>Type</th><th>Notes</th></tr>
+    <tr><td><code>file_name</code></td><td>string, required</td><td>Name in header field</td></tr>
+    <tr><td><code>original_name</code></td><td>string</td><td>File that was loaded</td></tr>
+    <tr><td><code>profile_name</code></td><td>string</td><td>Which setup produced it</td></tr>
+    <tr><td><code>lines_before/after/changes/errors/warnings</code></td><td>number</td><td>Run summary</td></tr>
+    <tr><td><code>runtime_before/after</code></td><td>number</td><td>Seconds</td></tr>
+    <tr><td><code>cut_mm/rapid_mm</code></td><td>number</td><td>Millimetres</td></tr>
+  </table>
+
+  <h3>Offline storage keys (localStorage)</h3>
+  <ul>
+    <li><code>gg.settings.v1</code> — Live settings object, updated on every change.</li>
+    <li><code>gg.profiles.v1</code> — Array of <code>{ name, config }</code></li>
+    <li><code>gg.jobs.v1</code> — Up to 12 job summaries (oldest dropped first)</li>
+  </ul>
+
+  <p class="note"><strong>Storage limits.</strong> Browser localStorage provides ~5 MB per origin. Writes are wrapped so quota shows a message instead of failing silently. Job list caps at 12 entries.</p>
+</section>
+
+<section id="implementation">
+  <h2>Building it yourself</h2>
+
+  <h3>Option A: Single HTML file (the offline workbench)</h3>
+  <ol>
+    <li>Create one <code>.html</code> file with CSS variables for the palette and grid layout:</code> <code>grid-template-columns: 322px minmax(0,1fr) 384px</code>.</li>
+    <li>Write the pure core first — <code>parseBlock</code>, <code>interpret</code>, <code>splitSections</code>, six transform stages, <code>analyzeProgram</code>, <code>processGcode</code>. Keep DOM-free so it can be unit-tested in Node.</li>
+    <li>Add the DOM layer — state object, <code>compute()</code>, and <code>render*</code> functions. Use <code>data-*</code> attributes for event delegation.</li>
+    <li>Windowed compare view: spacer with absolutely positioned rows; re-renders on scroll.</li>
+    <li>Persist via localStorage with try/catch guards.</li>
+    <li>Test the core in Node before touching the browser.</li>
+  </ol>
+
+  <h3>Option B: React app</h3>
+  <ol>
+    <li><code>npm create vite@latest gcode-guardian -- --template react</code>, then <code>npm i</code>.</li>
+    <li>Add <code>tailwindcss</code>, map palette to Tailwind tokens.</li>
+    <li>Use the same pure modules — unchanged.</li>
+    <li>UI components: <code>Workbench</code>, header, toolbar, compare view, detail strip, selection bar, control panels (stats/refs/jobs), settings cards per step, timeline of sections.</li>
+  </ol>
+
+  <h3>Palette</h3>
+  <pre><code>:root {
+  background #0e1014; panel #15181e; raised #1b1f27
+  border #272c36; ink #e8ebf0; dim #98a1b0
+
+  amber (primary) #f5a623; ok #38b48b; warn #e8a33d; error #e0574f
+
+  section rails: #f5a623 #38b48b #4aa3e0 #e0574f #a07ce8
+}
+
+font: IBM Plex Mono for code/numbers, IBM Plex Sans for text
+row height: 20px; code font-size: 11.5px; labels uppercase at .13em tracking</code></pre>
+</section>
+
+<section id="acceptance">
+  <h2>Test files and acceptance criteria</h2>
+
+  <h3>Test files to create and run</h3>
+  <ul>
+    <li><strong>Fusion-style</strong> — operation comments like <code>(2D Pocket1)</code>, M6 per tool. Expect Setup/Cut/Toolchange sections.</li>
+    <li><strong>Modal motion only</strong> — G0 Z5, bare X/Y blocks, G1 Z-1. Verify plunge stays G1 (not retagged to G0).</li>
+    <li><strong>Peck drilling</strong> — retract/plunge at same XY. Must stay one cut section.</li>
+    <li><strong>No spindle commands</strong> — "Ignore spindle state" on → zero errors in header.</li>
+    <li><strong>Inch file (G20)</strong> — distances and times convert, positions unchanged.</li>
+    <li><strong>Long file (50K lines)</strong> — smooth scrolling, no freeze on load.</li>
+    <li><strong>Storage</strong> — save 13 jobs, oldest drops out without error.</li>
+  </ul>
+
+  <h3>Acceptance checklist</h3>
+  <ul>
+    <li>Loading never modifies the original file; download has <code>_processed</code> suffix.</li>
+    <li>Every switch changes output immediately; changed rows highlight amber.</li>
+    <li>Bands show colour, line count, time; collapsing/reordering/hiding/deleting all work.</li>
+    <li>Inserted modules appear at correct position with visible line numbers.</li>
+    <li>Manual edits undo/redo via button and keyboard; sections reorder/collapse/hide as expected.</li>
+    <li>Findings jump to lines; checker switches silence findings correctly.</li>
+    <li>Saved profiles restore all settings including checker rules.</li>
+    <li>No file claims capabilities the offline HTML doesn't have.</li>
+  </ul>
+</section>
+
+<section id="handoff">
+  <h2>Hand-off paragraph (summary for build team)</h2>
+  <p class="note"><strong>Build a client-only workbench for auditing and rewriting G-code. Parse each block into letter/number words and interpret motion records (position, feed, spindle, units, distance mode, tool). Show original and processed lines side-by-side with plain-English explanation in windowed 20px-row scroller grouped into collapsible sections: Setup, one per cut, Move band for rapid repositioning to new XY, Toolchange band per M6 — each with runtime estimate. Offer switchable processing steps: G1→G0 rapid conversion that repairs modal state, startup/shutdown block replacement, feed/spindle override, coolant rewrite, offsets, expanded manual tool changes. Plus per-line editing (insert after key line, delete, shift selection), full undo/redo. Run checker with filterable findings (errors block sign-off). Show before/after statistics. Persist profiles and job summaries locally via localStorage. Never upload the G-code.</p>
+</section>
+
+<footer>
+  <p>G-Code Guardian reference document — single-file, self-contained HTML. Open directly from your computer, no dependencies required.</p>
+</footer>
+
+</div>
+</body>
+</html>
