@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>G-Code Guardian · project brief</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#15181e; --panel2:#1b1f27; --line:#272c36;
+    --ink:#e8ebf0; --dim:#98a1b0; --dim2:#6d7686;
+    --amber:#f5a623; --ok:#38b48b; --warn:#e8a33d; --bad:#e0574f;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.62 var(--sans);-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1000px;margin:0 auto;padding:52px 30px 110px}
+  header.top{border-bottom:1px solid var(--line);padding-bottom:24px;margin-bottom:8px}
+  .kicker{font:600 11px/1 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--amber)}
+  h1{font-size:36px;line-height:1.12;margin:12px 0 10px;letter-spacing:-.025em}
+  .sub{color:var(--dim);max-width:70ch}
+  h2{font-size:20px;margin:46px 0 4px;letter-spacing:-.01em;padding-left:12px;border-left:3px solid var(--amber)}
+  .hnum{font:600 10px/1 var(--mono);color:var(--amber);letter-spacing:.14em;display:block;margin:34px 0 6px;text-transform:uppercase}
+  h3{font-size:13px;text-transform:uppercase;letter-spacing:.13em;color:var(--dim);margin:28px 0 8px}
+  h4{font-size:13.5px;margin:18px 0 4px}
+  p{margin:10px 0}
+  ul,ol{margin:10px 0 10px 22px;padding:0}
+  li{margin:5px 0}
+  code{font-family:var(--mono);font-size:12.5px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow:auto;font-family:var(--mono);font-size:12.5px;line-height:1.6}
+  pre code{background:none;border:0;padding:0}
+  pre.diagram{color:var(--dim);line-height:1.35}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--dim2);font-size:10.5px;text-transform:uppercase;letter-spacing:.11em;font-weight:600}
+  td code{white-space:nowrap;font-size:12px}
+  td.num{font-family:var(--mono);white-space:nowrap}
+  .note{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:13px 15px;color:var(--dim);font-size:13.5px}
+  .note b{color:var(--ink)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+  .card h4{margin:0 0 6px;font-size:13px;letter-spacing:.03em}
+  .card p{margin:0;color:var(--dim);font-size:13px}
+  .tag{display:inline-block;font:600 9.5px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;border-radius:999px;padding:4px 8px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+  .tag.a{color:var(--amber);border-color:rgba(245,166,35,.4)}
+  .tag.o{color:var(--ok);border-color:rgba(56,180,139,.4)}
+  .tag.b{color:var(--bad);border-color:rgba(224,87,79,.4)}
+  .tag.w{color:var(--warn);border-color:rgba(232,163,61,.4)}
+  .toc{border:1px solid var(--line);border-radius:8px;padding:14px 18px;margin:22px 0 0;background:var(--panel)}
+  .toc ol{margin:6px 0 0 18px;columns:2;column-gap:30px}
+  .toc li{margin:3px 0}
+  .toc a{color:var(--dim);text-decoration:none}
+  .toc a:hover{color:var(--amber)}
+  footer{margin-top:64px;border-top:1px solid var(--line);padding-top:18px;color:var(--dim2);font-size:12.5px}
+  @media print{
+    body{background:#fff;color:#111;font-size:11.5pt}
+    .wrap{max-width:none;padding:0}
+    pre,.card,.note,.toc{background:#f7f7f7;border-color:#ccc}
+    code{background:#f2f2f2;border-color:#ddd}
+    h2{border-color:#111} .hnum{color:#111}
+    th,td{border-color:#ddd}
+    h3{color:#444}
+    a{color:#111;text-decoration:none}
+    .toc a{color:#111}
+    h2{page-break-after:avoid} table,pre{page-break-inside:avoid}
+  }
+  @media (max-width:760px){ .grid{grid-template-columns:1fr} .toc ol{columns:1} h1{font-size:28px} .wrap{padding:30px 18px 70px} }
+</style>
+<script>if (window.self !== window.top) window.parent.postMessage({ type: 'SANDBOX_DOCUMENT_START' }, '*');</script><script>
+    (function() {
+        var buffer = window.__base44_preview_native_failures;
+        if (!buffer || buffer.version !== 1 || !Array.isArray(buffer.entries)) {
+            buffer = { version: 1, entries: [], listenersInstalled: false };
+            window.__base44_preview_native_failures = buffer;
+        }
+        if (buffer.listenersInstalled) return;
+        function value(object, key) {
+            return object && typeof object[key] === 'string' ? object[key] : '';
+        }
+        function append(message) {
+            if (!message) return;
+            var normalizedMessage = String(message).slice(0, 5000);
+            for (var index = buffer.entries.length - 1; index >= 0; index--) {
+                var existing = buffer.entries[index];
+                if (existing && existing.level === 'error' && existing.message === normalizedMessage) {
+                    buffer.entries.splice(index, 1);
+                }
+            }
+            buffer.entries.push({
+                level: 'error',
+                message: normalizedMessage,
+                timestamp: Date.now()
+            });
+            if (buffer.entries.length > 100) {
+                buffer.entries.splice(0, buffer.entries.length - 100);
+            }
+        }
+        buffer.append = append;
+        function handleError(event) {
+            var target = event && event.target;
+            var tagName = value(target, 'tagName').toLowerCase() || 'window';
+            var isModule = tagName === 'script' && value(target, 'type').toLowerCase() === 'module';
+            var resourceType = isModule ? 'module' : tagName;
+            var url = value(target, 'src') || value(target, 'href') || value(event, 'filename');
+            var detail = value(event, 'message') || value(event && event.error, 'message');
+            var prefix = tagName === 'window' ? 'Native browser error' : 'Failed to load ' + resourceType;
+            append(prefix + (url ? ' ' + url : '') + (detail ? ': ' + detail : ''));
+        }
+        function rejectionReason(reason) {
+            if (typeof reason === 'string') return reason;
+            var message = value(reason, 'message');
+            if (message) return message;
+            try { return JSON.stringify(reason) || String(reason); }
+            catch (e) { return String(reason); }
+        }
+        function handleRejection(event) {
+            append('Unhandled promise rejection: ' + rejectionReason(event && event.reason));
+        }
+        function handleCspViolation(event) {
+            var blockedUri = value(event, 'blockedURI') || 'resource';
+            var directive = value(event, 'violatedDirective');
+            append('Content Security Policy blocked ' + blockedUri + (directive ? ' (' + directive + ')' : ''));
+        }
+        function overlayText(root, selector) {
+            var element = root && root.querySelector(selector);
+            return value(element, 'textContent').trim();
+        }
+        function captureViteOverlay(overlay) {
+            var root = overlay && overlay.shadowRoot;
+            var message = overlayText(root, '.message-body');
+            if (!message) return;
+            var plugin = overlayText(root, '.plugin');
+            var details = ['Vite build error: ' + (plugin ? plugin + ' ' : '') + message];
+            var file = overlayText(root, '.file');
+            var frame = overlayText(root, '.frame');
+            var stack = overlayText(root, '.stack');
+            if (file) details.push('File: ' + file);
+            if (frame) details.push(frame);
+            if (stack) details.push(stack);
+            append(details.join(String.fromCharCode(10)));
+        }
+        function captureViteOverlays(node) {
+            if (!node || node.nodeType !== 1) return;
+            if (node.matches && node.matches('vite-error-overlay')) captureViteOverlay(node);
+            if (!node.querySelectorAll) return;
+            var overlays = node.querySelectorAll('vite-error-overlay');
+            for (var index = 0; index < overlays.length; index++) captureViteOverlay(overlays[index]);
+        }
+        window.addEventListener('error', handleError, true);
+        window.addEventListener('unhandledrejection', handleRejection);
+        window.addEventListener('securitypolicyviolation', handleCspViolation);
+        if (typeof MutationObserver !== 'undefined' && document.documentElement) {
+            captureViteOverlays(document.documentElement);
+            new MutationObserver(function(records) {
+                for (var recordIndex = 0; recordIndex < records.length; recordIndex++) {
+                    var nodes = records[recordIndex].addedNodes;
+                    for (var nodeIndex = 0; nodeIndex < nodes.length; nodeIndex++) {
+                        captureViteOverlays(nodes[nodeIndex]);
+                    }
+                }
+            }).observe(document.documentElement, { childList: true, subtree: true });
+        }
+        buffer.listenersInstalled = true;
+    })();
+    </script><script data-preview-data-env-pin="true">
+    (function() {
+        var KEY = 'base44_data_env';
+        var APP_API_PATH = "/api/apps/6aeaf7b4ff9720d8b0ee8214/";
+        var STORAGE_KEY = KEY + ':' + APP_API_PATH;
+        var API_ORIGINS = ["https://app.base44.com", "https://base44.app"].map(function(u) { return new URL(u).origin; });
+        var REQUEST_INIT_KEYS = [
+            'method', 'headers', 'credentials', 'mode', 'cache', 'redirect',
+            'referrer', 'referrerPolicy', 'integrity', 'keepalive', 'signal', 'priority',
+        ];
+        var env = new URLSearchParams(window.location.search).get(KEY);
+        try {
+            if (env === 'dev' || env === 'prod') sessionStorage.setItem(STORAGE_KEY, env);
+            else env = sessionStorage.getItem(STORAGE_KEY);
+        } catch (e) {}
+        if (env !== 'dev' && env !== 'prod') return;
+        function pin(url) {
+            try {
+                var u = new URL(url, window.location.href);
+                var sameOrigin = u.origin === window.location.origin;
+                if (!sameOrigin && API_ORIGINS.indexOf(u.origin) === -1) return url;
+                // The app's own server routes and TanStack server functions build
+                // their SDK client from this request, so they need the selection too.
+                var appServerPath = sameOrigin && (
+                    u.pathname.startsWith('/api/') || u.pathname.startsWith('/_serverFn/')
+                );
+                if (!appServerPath && !u.pathname.startsWith(APP_API_PATH)) return url;
+                // Privileged function/agent routes trust this app's Preview host,
+                // not a dev parameter sent to the generic SDK API origin.
+                if (u.origin !== window.location.origin && (
+                    u.pathname.startsWith(APP_API_PATH + 'functions/') ||
+                    u.pathname.startsWith(APP_API_PATH + 'agents/')
+                )) {
+                    u = new URL(u.pathname + u.search + u.hash, window.location.origin);
+                }
+                u.searchParams.set(KEY, env);
+                return u.toString();
+            } catch (e) { return url; }
+        }
+        var origFetch = window.fetch;
+        window.fetch = function(input, init) {
+            if (typeof input === 'string' || input instanceof URL) {
+                return origFetch.call(this, pin(String(input)), init);
+            }
+            if (!input || !input.url) return origFetch.call(this, input, init);
+            var pinned = pin(input.url);
+            if (pinned === input.url) return origFetch.call(this, input, init);
+            try {
+                input = new Request(input, init);
+                if (!input.keepalive || !input.body) {
+                    return origFetch.call(this, new Request(pinned, input));
+                }
+                // RequestInit exposes an existing body as a stream, which Fetch
+                // forbids with keepalive. Buffer only that case, after init overrides.
+                var self = this;
+                return input.blob().then(function(body) {
+                    var rebuilt = { body: body };
+                    REQUEST_INIT_KEYS.forEach(function(key) {
+                        if (input[key] !== undefined) rebuilt[key] = input[key];
+                    });
+                    return origFetch.call(self, new Request(pinned, rebuilt));
+                });
+            } catch (error) { return Promise.reject(error); }
+        };
+        var origOpen = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function(method, url) {
+            arguments[1] = pin(String(url));
+            return origOpen.apply(this, arguments);
+        };
+    })();
+    </script><script defer data-preview-inject="true" data-parent-origins="https://app.base44.com https://superagent.base44.com" data-app-id="6aeaf7b4ff9720d8b0ee8214" data-preview-type="sandbox" data-rum-app-id="db50c921-10c3-4f12-bccb-950fa174b708" data-rum-client-token="pubfe8a4f2972b412b4556fd67e77f82cb4" data-dd-site="datadoghq.com" src="https://app.base44.com/builder-bridge.js?t=1794054006"></script><script>
+    (function() {
+        var IGNORE = { SCRIPT: 1, STYLE: 1, LINK: 1, META: 1, NOSCRIPT: 1, TEMPLATE: 1 };
+        const fire = () => window.parent.postMessage({ type: 'IFRAME_CONTENT_READY' }, '*');
+        function check() {
+            var body = document.body;
+            if (!body) return false;
+            for (var idx = 0; idx < body.children.length; idx++) {
+                if (!IGNORE[body.children[idx].tagName]) return true;
+            }
+            return false;
+        }
+        function start() {
+            if (check()) { fire(); return; }
+            var observer = new MutationObserver(function() {
+                if (check()) { fire(); observer.disconnect(); }
+            });
+            observer.observe(document.documentElement, { childList: true, subtree: true });
+        }
+        if (document.body) { start(); }
+        else { document.addEventListener('DOMContentLoaded', start, { once: true }); }
+    })();
+    </script><script>
+    (function() {
+        if (window.self === window.top) return;
+        var APP_ID = "6aeaf7b4ff9720d8b0ee8214";
+        var PREVIEW_TYPE = "sandbox";
+        var on404 = false;
+        var booted = false;
+        function detect() { return !!document.querySelector('[data-source-location^="PageNotFound:"]'); }
+        function payload() { return { app_id: APP_ID, preview_type: PREVIEW_TYPE, url_path: window.location.pathname }; }
+        function tick() {
+            var now = detect();
+            if (now && !on404) {
+                on404 = true;
+                window.parent.postMessage({ type: 'PREVIEW_PAGE_NOT_FOUND', payload: payload() }, '*');
+            } else if (!now && (on404 || !booted)) {
+                // On first tick of a fresh document, emit a cleared signal even when
+                // not currently on a 404 — the parent may have latched is404=true from
+                // a previous document at the same URL (e.g. after an iframe reload).
+                on404 = false;
+                window.parent.postMessage({ type: 'PREVIEW_PAGE_NOT_FOUND_CLEARED', payload: payload() }, '*');
+            }
+            booted = true;
+        }
+        function start() {
+            tick();
+            new MutationObserver(tick).observe(document.body, { childList: true, subtree: true });
+        }
+        if (document.body) { start(); }
+        else { document.addEventListener('DOMContentLoaded', start, { once: true }); }
+    })();
+    </script><script>
+    (function() {
+        if (window.self === window.top) return;
+        function fire() { window.parent.postMessage({ type: 'REACT_ROOT_HAS_CHILDREN' }, '*'); }
+        function findRoot() {
+            return document.getElementById('root')
+                || document.getElementById('app')
+                || document.querySelector('[data-react-root]');
+        }
+        // One-shot: wait for DOMContentLoaded (static HTML parsed by then, so the
+        // Base44 convention <div id="root"> is either present or not coming),
+        // observe the root's childList until the first element child appears,
+        // then fire and disconnect. No tree-wide subtree observer.
+        function start() {
+            var root = findRoot();
+            if (!root) return;
+            if (root.childElementCount > 0) { fire(); return; }
+            var obs = new MutationObserver(function() {
+                if (root.childElementCount > 0) { fire(); obs.disconnect(); }
+            });
+            obs.observe(root, { childList: true });
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', start, { once: true });
+        } else { start(); }
+    })();
+    </script><script>
+    (function() {
+        if (window.self === window.top) return;
+        function postUnsupported(reason) {
+            window.parent.postMessage({
+                type: 'IFRAME_FIRST_CONTENTFUL_PAINT_UNSUPPORTED',
+                payload: { reason: reason, userAgent: navigator.userAgent }
+            }, '*');
+        }
+        if (typeof PerformanceObserver === 'undefined') {
+            postUnsupported('no_performance_observer');
+            return;
+        }
+        try {
+            var obs = new PerformanceObserver(function(list) {
+                var entries = list.getEntries();
+                for (var i = 0; i < entries.length; i++) {
+                    if (entries[i].name === 'first-contentful-paint') {
+                        obs.disconnect();
+                        window.parent.postMessage({ type: 'IFRAME_FIRST_CONTENTFUL_PAINT' }, '*');
+                        return;
+                    }
+                }
+            });
+            obs.observe({ type: 'paint', buffered: true });
+        } catch (e) {
+            postUnsupported('observe_threw:' + (e && e.name ? e.name : 'Error'));
+        }
+    })();
+    </script><script>
+    (function() {
+        if (window.self === window.top) return;
+        var APP_ID = "6aeaf7b4ff9720d8b0ee8214";
+        var PREVIEW_TYPE = "sandbox";
+        var DEPS_PATH = '/node_modules/.vite/deps/';
+        var fired = false;
+        function isViteDep(url) {
+            return typeof url === 'string' && url.indexOf(DEPS_PATH) !== -1;
+        }
+        var confirmed = {};
+        function looksFailed(entry) {
+            // HTTP failure status (Chrome 109+).
+            if (entry.responseStatus && entry.responseStatus >= 400) return true;
+            // Aborted / blocked / network-error: request ran, nothing decoded.
+            // decodedBodySize === 0 distinguishes from cache hits (Safari has no
+            // deliveryType, so we can't rely on it to exclude cached responses).
+            return entry.transferSize === 0
+                && entry.decodedBodySize === 0
+                && entry.duration > 0
+                && entry.responseEnd > 0;
+        }
+        // WebKit has no responseStatus and zeroes every size on a cache hit, so the
+        // size heuristic alone flags every cached dep. Re-ask the server instead.
+        function confirmThenReport(entry) {
+            if (confirmed[entry.name]) return;
+            confirmed[entry.name] = true;
+            fetch(entry.name, { method: 'HEAD', cache: 'no-store' }).then(function(res) {
+                var type = res.headers.get('content-type') || '';
+                if (res.status >= 400 || type.indexOf('text/html') !== -1) report(entry, res.status);
+            }, function() { report(entry); });
+        }
+        function report(entry, confirmedStatus) {
+            if (fired) return;
+            fired = true;
+            var nativeBuffer = window.__base44_preview_native_failures;
+            if (nativeBuffer && typeof nativeBuffer.append === 'function') {
+                nativeBuffer.append('Failed to load module ' + entry.name);
+            }
+            window.parent.postMessage({
+                type: 'SANDBOX_VITE_DEPS_404',
+                payload: {
+                    app_id: APP_ID,
+                    preview_type: PREVIEW_TYPE,
+                    url: entry.name,
+                    initiator_type: entry.initiatorType,
+                    response_status: entry.responseStatus || confirmedStatus
+                }
+            }, '*');
+        }
+        new PerformanceObserver(function(list) {
+            if (fired) return;
+            var entries = list.getEntries();
+            for (var i = 0; i < entries.length; i++) {
+                if (isViteDep(entries[i].name) && looksFailed(entries[i])) {
+                    if ('responseStatus' in entries[i]) {
+                        report(entries[i]);
+                        return;
+                    }
+                    confirmThenReport(entries[i]);
+                }
+            }
+        }).observe({ type: 'resource', buffered: true });
+    })();
+    </script><script>
+    (function() {
+        if (typeof PerformanceObserver === 'undefined') return;
+        var reported = {};
+        // Only the app's own module trees may put an error over the preview. A page
+        // can load an optional classic script (analytics, a widget) that fails while
+        // the app renders perfectly well; that must not read as broken app code.
+        // Recording is deliberately wider than reporting — the console buffer keeps
+        // every failed module for diagnostics.
+        function isAppModule(path) {
+            return path.indexOf('/src/') === 0 || path.indexOf('/base44/') === 0;
+        }
+        function modulePath(url) {
+            try {
+                var path = new URL(url, window.location.href).pathname;
+                // The bridge probes this standard SDK path opportunistically;
+                // legacy/custom apps are allowed not to provide it.
+                if (path === '/src/api/base44Client.js') return '';
+                if (path.indexOf('/node_modules/.vite/deps/') !== -1) return '';
+                return /[.](?:[cm]?[jt]sx?)$/i.test(path) ? path : '';
+            } catch (e) {
+                return '';
+            }
+        }
+        new PerformanceObserver(function(list) {
+            var entries = list.getEntries();
+            for (var index = 0; index < entries.length; index++) {
+                var entry = entries[index];
+                if (entry.initiatorType !== 'script') continue;
+                var status = entry.responseStatus;
+                if (!status) continue;
+                var path = modulePath(entry.name);
+                if (!path) continue;
+                if (status < 400) {
+                    // Recovered (an HMR fix re-requests it). Forget it, or breaking the
+                    // same path again later this document would be silently suppressed.
+                    delete reported[path];
+                    continue;
+                }
+                var message = status === 404
+                    ? 'Module not found: ' + path
+                    : 'Module failed to load (' + status + '): ' + path;
+                var buffer = window.__base44_preview_native_failures;
+                if (buffer && typeof buffer.append === 'function') buffer.append(message);
+                if (!isAppModule(path) || reported[path] || window.self === window.top) continue;
+                reported[path] = true;
+                window.parent.postMessage({
+                    type: 'SANDBOX_MODULE_LOAD_FAILED',
+                    payload: { path: path, status: status, message: message }
+                }, '*');
+            }
+        }).observe({ type: 'resource', buffered: true });
+    })();
+    </script><script>
+    (function() {
+        if (window.self === window.top) return;
+        if (typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function') return;
+        var DEPS_PATH = '/node_modules/.vite/deps/';
+        var QUIESCENCE_MS = 1500;
+        var POLL_MS = 500;
+        var fired = false;
+        var intervalId = setInterval(function() {
+            if (fired) return;
+            var entries = performance.getEntriesByType('resource');
+            var lastDepEnd = 0;
+            for (var i = 0; i < entries.length; i++) {
+                if (entries[i].name.indexOf(DEPS_PATH) === -1) continue;
+                if (entries[i].responseEnd > lastDepEnd) lastDepEnd = entries[i].responseEnd;
+            }
+            if (lastDepEnd === 0) return;
+            if (performance.now() - lastDepEnd >= QUIESCENCE_MS) {
+                fired = true;
+                clearInterval(intervalId);
+                window.parent.postMessage({ type: 'IFRAME_VITE_DEPS_SETTLED' }, '*');
+            }
+        }, POLL_MS);
+    })();
+    </script><script>
+        window.__base44_sdk_attach = import("/src/api/base44Client.js").then(({ base44 }) => {
+            if (base44) {
+                Object.defineProperty(window, "base44_sdk", {
+                    value: base44,
+                    writable: false,
+                    configurable: true
+                });
+            }
+        }).catch((e) => {
+            // Some legacy/custom apps may not have the standard client module.
+            // Leave window.base44_sdk undefined; PreviewLens can fall back to UI/network checks.
+            window.parent.postMessage({ type: "PREVIEW_LENS_SDK_ATTACH_FAILED", error: String(e) }, "*");
+        });
+        </script><script type="module">
+        try {
+            const { createHotContext } = await import("/@vite/client");
+            const hot = createHotContext("/__builder-bridge-hmr");
+            const previewFEVersion = Number(new URLSearchParams(window.location.search).get("previewFE_version")) || 0;
+            hot.on("vite:ws:connect", () => window.parent.postMessage({ type: "SANDBOX_WS_CONNECT" }, "*"));
+            hot.on("vite:ws:disconnect", () => window.parent.postMessage({ type: "SANDBOX_WS_DISCONNECT" }, "*"));
+        
+            hot.on("vite:error", (payload) => {
+                const err = payload && payload.err && typeof payload.err === "object" ? payload.err : {};
+                const message = typeof err.message === "string" ? err.message : "Unknown build error";
+                const plugin = typeof err.plugin === "string" ? `[plugin:${err.plugin}] ` : "";
+                const details = [`Vite build error: ${plugin}${message}`];
+                const loc = err.loc && typeof err.loc === "object" ? err.loc : null;
+                let file = loc && typeof loc.file === "string"
+                    ? loc.file
+                    : (typeof err.id === "string" ? err.id : "");
+                if (file) {
+                    file = file.split("?")[0];
+                    if (loc && Number.isFinite(loc.line) && Number.isFinite(loc.column)) {
+                        file += `:${loc.line}:${loc.column}`;
+                    }
+                    details.push(`File: ${file}`);
+                }
+                if (typeof err.frame === "string" && err.frame.trim()) details.push(err.frame.trim());
+                if (typeof err.stack === "string" && err.stack.trim()) details.push(err.stack.trim());
+
+                const nativeBuffer = window.__base44_preview_native_failures;
+                if (!nativeBuffer || typeof nativeBuffer.append !== "function") return;
+                nativeBuffer.append(details.join(String.fromCharCode(10)));
+            });
+    
+            // The pending promise holds Vite's pageReload (it awaits listeners) so the parent swaps a fresh iframe; an editor that doesn't announce previewFE_version falls back to today's in-place reload.
+            hot.on("vite:beforeFullReload", () => {
+                window.parent.postMessage({ type: "sandbox:beforeFullReload" }, "*");
+                if (previewFEVersion > 0) return new Promise(() => {});
+            });
+        } catch (e) {
+            window.parent.postMessage({ type: "SANDBOX_WS_ATTACH_FAILED", error: String(e) }, "*");
+        }
+        </script><script>
+    (function() {
+        if (window.self === window.top) return;
+        var lastUrl = window.location.href;
+        function notify() {
+            var url = window.location.href;
+            if (url === lastUrl) return;
+            lastUrl = url;
+            window.parent.postMessage({ type: 'APP_CHANGED_URL', url: url }, '*');
+        }
+        var origPush = history.pushState.bind(history);
+        history.pushState = function() { origPush.apply(history, arguments); notify(); };
+        var origReplace = history.replaceState.bind(history);
+        history.replaceState = function() { origReplace.apply(history, arguments); notify(); };
+        window.addEventListener('popstate', notify);
+        window.parent.postMessage({ type: 'APP_CHANGED_URL', url: window.location.href }, '*');
+    })();
+    </script></head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="kicker">Project brief · off-line edition</div>
+  <h1>G-Code Guardian</h1>
+  <p class="sub">A CNC post-processor that audits before it cuts. This document is the complete specification of the application: every processing step and its settings, the exact maths behind rapid conversion, the checker, the section model, the data and storage behaviour, and the pixel-level layout of every panel and tab. It is enough to rebuild the app from nothing.</p>
+</header>
+
+<div class="toc">
+  <b style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim2)">Contents</b>
+  <ol>
+    <li><a href="#s1">What the app does</a></li>
+    <li><a href="#s2">The two offline files</a></li>
+    <li><a href="#s3">Core concepts</a></li>
+    <li><a href="#s4">Screen layout, panel by panel</a></li>
+    <li><a href="#s5">Every processing step and setting</a></li>
+    <li><a href="#s6">The pipeline, in order</a></li>
+    <li><a href="#s7">Rapid conversion maths</a></li>
+    <li><a href="#s8">Sections and time estimates</a></li>
+    <li><a href="#s9">The checker</a></li>
+    <li><a href="#s10">Editing, selection and undo</a></li>
+    <li><a href="#s11">Statistics</a></li>
+    <li><a href="#s12">Data model and storage</a></li>
+    <li><a href="#s13">Build it yourself</a></li>
+    <li><a href="#s14">Test files and acceptance</a></li>
+    <li><a href="#s15">Hand-off paragraph</a></li>
+  </ol>
+</div>
+
+<span class="hnum">Section 1</span>
+<h2 id="s1">What the app does</h2>
+<p>An operator loads a G-code file produced by a CAM package — Fusion 360, VCarve, Estlcam, Carbide Create. CAM output is written for the machine, not for the operator: rapids where feeds belong, startup blocks that no longer match the controller, tool changes with no pause, coolant commands the machine ignores, feeds far too high for the bit. The app reads the file, shows every block in plain English, and lets the operator rewrite the unsafe parts with switches, then take a corrected file away. The original is never touched.</p>
+<p>Three things happen at once:</p>
+<ul>
+  <li><strong>Compare.</strong> Every line of the original sits next to the processed line it becomes, with a one-line explanation of what the block does.</li>
+  <li><strong>Rewrite.</strong> Six switchable post-processing steps, each with its own settings, applied in a fixed order. Plus manual rewriting of any single line.</li>
+  <li><strong>Audit.</strong> A checker that flags errors and warnings in the processed file and refuses to let you call it done while an error remains, and a statistics table that shows what the file will actually do.</li>
+</ul>
+<p>Between all of that sits the model that makes a long program readable: the file is cut into <em>sections</em> — setup, each cut, each <em>Move</em> between cuts, each tool change — shown as coloured bands that can be collapsed, re-ordered, hidden, deleted, or have a module inserted after them.</p>
+
+<span class="hnum">Section 2</span>
+<h2 id="s2">The two offline files</h2>
+<p>Two independent HTML files, each with all its CSS and JavaScript embedded. No build step, no server, no CDN, no external font, no network request of any kind. Double-click either one.</p>
+<table>
+  <tr><th>File</th><th>What it is</th></tr>
+  <tr><td><code>project-brief.html</code></td><td>This document. Read it in the browser, print it, or hand it to whoever rebuilds the app.</td></tr>
+  <tr><td><code>gcode-workbench.html</code></td><td>The working workbench. Same behaviour as the hosted app, with profiles and jobs stored in this browser's <code>localStorage</code> instead of a cloud database.</td></tr>
+</table>
+<p class="note"><b>What “offline” changes.</b> The hosted version stores machine profiles and job history in a database and keeps both the untouched original and the processed file in private object storage. The offline file keeps profiles and job summaries in <code>localStorage</code>, keeps the loaded file only in memory, and produces the output through the browser's own download. Consequently: saved jobs are visible only in the browser and profile you saved them in; clearing browser data removes them; a very large job can exceed the roughly 5&nbsp;MB storage quota, in which case the app says so instead of failing silently. Nothing is ever uploaded.</p>
+
+<span class="hnum">Section 3</span>
+<h2 id="s3">Core concepts</h2>
+<h3>Items, keys and rows</h3>
+<p>The pipeline never works on an array of strings. It works on <em>items</em>: <code>{ key, source, original, text, gen, notes }</code>.</p>
+<ul>
+  <li><code>key</code> — stable identity. Original lines are <code>l0…lN</code>; generated lines derive from their parent (<code>l7-tc0</code>, <code>start-2</code>, <code>ins1712…</code>). Everything addresses lines by key, never by index, because the index changes as soon as one line is inserted.</li>
+  <li><code>text</code> — the current text. <code>null</code> means removed. Removed lines stay in the list so the compare view can show a struck-through original.</li>
+  <li><code>source</code> — the original line number, or <code>null</code> for generated lines.</li>
+  <li><code>gen</code> — true for anything the tool invented. The section splitter ignores generated comments, which is why an expanded tool change does not fracture the program into noise.</li>
+  <li><code>notes</code> — human reasons (“G1 → G0 — travel above safe Z 5”, “Removed manually”). Shown under the selected line.</li>
+</ul>
+<p>At the end each item becomes a <em>row</em>: <code>{ key, lineNo, newLineNo, original, modified, removed, added, changed, hidden, notes, explain, severity }</code>.</p>
+
+<h3>Three states of a line</h3>
+<p>A row is <span class="tag">unchanged</span>, <span class="tag w">changed</span> (retagged, rewritten, offset) or <span class="tag b">removed</span>; generated lines are <span class="tag o">added</span>. The compare view paints these three differently, and the toolbar counts them.</p>
+
+<span class="hnum">Section 4</span>
+<h2 id="s4">Screen layout, panel by panel</h2>
+<p>Desktop-first, dark, dense, monospaced. Three columns under a single header, full viewport height, no page scroll — each column scrolls internally.</p>
+<pre class="diagram">┌───────────────────────────────────────────────────────────────────────────────┐
+│ HEADER  mark · file name · [2 errors][5 warnings] · profile ▾ · Open Save Download │
+├─────────────────────┬────────────────────────────────────┬────────────────────┤
+│ LEFT 322px          │ CENTRE  flexible                   │ RIGHT  384px       │
+│                     │                                    │                    │
+│ PROCESSING          │ TOOLBAR                            │ [Stats][Dict][Jobs]│
+│ ┌─────────────────┐ │ undo redo | All|Changed | search   │                    │
+│ │ Rapid moves   ▾ │ │ Explanations · counts              │ tab content        │
+│ │  [✓] enabled    │ ├────────────────────────────────────┤ (scrolls)          │
+│ └─────────────────┘ │ LINE │ ORIGINAL │ PROCESSED │ WHAT │                    │
+│ ┌─────────────────┐ │ ─── Setup ─────────── ≈ 0s ─ 9 ─── │                    │
+│ │ Start & stop  ▾ │ │  12  G1 X40   G0 X40   Rapid move… │                    │
+│ └─────────────────┘ │ ─── Cut 1 ────────── ≈ 2m 14s ──── │                    │
+│  … one card each …  │  …windowed rows…                   │                    │
+│ ┌─────────────────┐ ├────────────────────────────────────┤                    │
+│ │ Checker rules ▾ │ │ DETAIL: rewrite the selected line   │                    │
+│ └─────────────────┘ │ or act on a multi-line selection    │                    │
+└─────────────────────┴────────────────────────────────────┴────────────────────┘</pre>
+
+<h3>Header — full width, 41 px tall</h3>
+<p>Left to right: the app mark and wordmark; a vertical divider; the <strong>file name field</strong> (a monospaced input, always editable — rename here and the new name is what gets downloaded and what a saved job is called); <strong>error and warning pills</strong> (green when zero errors, red when any, amber when warnings exist); then, pushed to the right: the <strong>profile picker</strong> (a dropdown of saved setups, choosing one replaces every setting), <strong>Open file</strong>, <strong>Save job</strong>, and <strong>Download</strong> in amber. A hidden file input sits behind Open file, and a file dropped anywhere on the window loads through the same path.</p>
+
+<h3>Left column — Processing, 322 px, scrolls</h3>
+<p>A header card (“Processing”, with a <em>Save profile</em> button) followed by one collapsible card per step. Each card has:</p>
+<ul>
+  <li>a chevron and title — clicking the title collapses or expands the card (collapsed cards keep their settings and keep processing);</li>
+  <li>an <strong>ON/OFF pill switch</strong> at the right of the card header — this is the step's enable flag, and it stays operable while the card is closed;</li>
+  <li>the settings inside, laid out as label-left / control-right rows: numbers right-aligned in 68 px monospaced inputs, selects 104 px wide, code blocks as full-width textareas.</li>
+</ul>
+<p>Card order, top to bottom: <strong>Rapid moves</strong>, <strong>Start &amp; stop blocks</strong>, <strong>Feed &amp; speed</strong>, <strong>Coolant</strong>, <strong>Coordinate offset</strong>, <strong>Manual tool change</strong>, <strong>Machine limits</strong>, <strong>Checker rules</strong>. The hosted version lets the operator re-order and hide these cards and set the tooltip delay; the offline file uses this fixed order.</p>
+
+<h3>Centre column — the editor</h3>
+<p>Three stacked bands, the middle one taking all remaining height.</p>
+<p><strong>1. Toolbar</strong> (wraps on narrow screens): undo and redo buttons (disabled when the stack is empty); an <em>All lines / Changed</em> segmented filter; a search field that filters lines by text; an <em>Explanations</em> toggle that shows or hides the fourth column; a red <em>Reset N manual edits</em> button that appears only when manual work exists; and, hard right, the counters — amber changed, green added, red removed, and the total row count.</p>
+<p><strong>2. Compare view</strong> — a header strip and a scroller. Four columns: <code>Line</code> 54 px, <code>Original</code> and <code>Processed</code> equal shares, <code>What it does</code> 250 px (dropped when explanations are off). Each row is exactly 20 px tall and is absolutely positioned at <code>index × 20px</code> inside a spacer of <code>rows × 20px</code>; only the visible slice plus ten rows either side is rendered in the DOM, so a 100 000-line file scrolls without stutter.</p>
+<p>Section bands are rows too, but full width: tinted background, colour rail, chevron, uppercase title, <code>≈ time</code>, line count, a <em>hidden</em> marker, then the buttons — move up, move down, hide/show, delete. The first column of every row carries a 2 px colour rail matching its section, a severity dot (red error, amber warning, grey note) and the original line number.</p>
+<p><strong>3. Detail strip</strong>, pinned under the scroller, one of three states:</p>
+<ul>
+  <li><em>Nothing selected</em> — one line of instruction.</li>
+  <li><em>One line selected</em> — line number and its processed number, status word, the original text hard right; a textarea holding the current text; and four buttons: <strong>Apply</strong>, <strong>Insert after</strong> (prompts for a block), <strong>Delete</strong>, <strong>Revert</strong>. Below, in amber, the row's notes.</li>
+  <li><em>Several lines selected</em> — the count, how many of them are already changed, and <strong>Shift up</strong>, <strong>Shift down</strong>, <strong>Revert</strong>, <strong>Delete</strong>, <strong>Clear</strong>.</li>
+</ul>
+
+<h3>Right column — three tabs, 384 px</h3>
+<p>A tab bar across the top, each tab a third of the width, 7 px padding, uppercase 10.5 px, the selected tab underlined in amber with a faint amber wash. Content scrolls below it.</p>
+<table>
+  <tr><th>Tab</th><th>Position</th><th>Contents, top to bottom</th></tr>
+  <tr><td><strong>Stats &amp; checker</strong></td><td>first / left</td><td>Three severity pills (errors, warnings, notes) for the processed file; a before/after metric table; a note that times are estimates; then the findings list — one card per finding with line number, severity dot, message and code, clicking it jumps to and selects that line in the compare view.</td></tr>
+  <tr><td><strong>Dictionary</strong></td><td>second / middle</td><td>A search field at the top (stays focused while typing), then one row per G/M code: the code in amber monospace, the plain-English meaning beside it.</td></tr>
+  <tr><td><strong>Jobs</strong></td><td>third / right</td><td>First a permanent note that saved jobs live in this browser only and files are never uploaded; then the saved jobs, newest first — name and date, a summary line of lines / runtime / errors / warnings, and <strong>Load</strong>, <strong>Download</strong>, <strong>Delete</strong>.</td></tr>
+</table>
+
+<span class="hnum">Section 5</span>
+<h2 id="s5">Every processing step and setting</h2>
+<p>Defaults are exactly these values. Every switch takes effect on the next keystroke — the file is re-processed in the browser, there is no apply button.</p>
+
+<h3>5.1 Rapid moves</h3>
+<table>
+  <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+  <tr><td>Enabled</td><td class="num">on</td><td>Turns the whole G1 → G0 conversion on or off.</td></tr>
+  <tr><td>Safe Z (mm)</td><td class="num">5</td><td>The height above the work at which travel is considered clear. Everything is judged against this one number.</td></tr>
+  <tr><td>Minimum length</td><td class="num">0</td><td>Moves shorter than this stay as they are. Raise it to stop micro-retracts turning into rapids.</td></tr>
+  <tr><td>Auto-detect safe Z</td><td>button</td><td>Scans the file for free XY rapids — a rapid that moves in XY with no Z change — and takes the most common of their Z levels as the safe height.</td></tr>
+</table>
+
+<h3>5.2 Start &amp; stop blocks</h3>
+<table>
+  <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+  <tr><td>Enabled</td><td class="num">on</td><td>Master switch for both blocks.</td></tr>
+  <tr><td>Start mode</td><td class="num">replace</td><td><code>replace</code> deletes the file's own header and puts the startup block there; <code>add</code> leaves the header and puts the block in front of it; <code>keep</code> touches nothing.</td></tr>
+  <tr><td>Startup code</td><td class="num">see below</td><td>One block per line.</td></tr>
+  <tr><td>Detect start</td><td class="num">auto</td><td><code>auto</code> walks the leading comments, then accepts consecutive “setup” blocks (units, distance mode, plane, work offset, feed, speed, tool, spindle/coolant off, homing, Z-only retracts) and stops at the first cut. <code>marker</code> stops at the first line containing a given string (e.g. <code>M8</code> or <code>BEGIN</code>). <code>count</code> uses a fixed number of lines.</td></tr>
+  <tr><td>Start marker / count</td><td class="num">"" / 8</td><td>Shown only for the matching detect mode.</td></tr>
+  <tr><td>End mode</td><td class="num">replace</td><td>Same three choices for the tail.</td></tr>
+  <tr><td>Shutdown code</td><td class="num">see below</td><td>One block per line.</td></tr>
+  <tr><td>Detect end</td><td class="num">auto</td><td>Walks back from the last line while the block is housekeeping only: blank, comment, M2/M5/M9/M30, M18/M84, Z-only or no-axis retracts. A feed move, an arc, or a lateral rapid always stops the walk, so a final plunge can never be mistaken for a shutdown.</td></tr>
+</table>
+<pre><code>startup : G21 / G90 / G94 / G17 / G54 / M5
+shutdown: M5 / M9 / G0 Z10 / M30</code></pre>
+<p>Both boundary positions are computed from the untouched file before either block is removed, so one block can never shorten the range the other one deletes.</p>
+
+<h3>5.3 Feed &amp; speed</h3>
+<table>
+  <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+  <tr><td>Enabled</td><td class="num">on</td><td>Master switch.</td></tr>
+  <tr><td>Feed %</td><td class="num">100</td><td>Every <code>F</code> word is multiplied by this, rounded to 0.1. 100 leaves feeds alone.</td></tr>
+  <tr><td>Spindle %</td><td class="num">100</td><td>Every <code>S</code> word is multiplied by this and rounded to a whole number.</td></tr>
+  <tr><td>Cap feed at</td><td class="num">0</td><td>0 is off. Otherwise any <code>F</code> above the cap is clamped, after the percentage is applied.</td></tr>
+</table>
+
+<h3>5.4 Coolant</h3>
+<table>
+  <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+  <tr><td>Enabled</td><td class="num">off</td><td>Master switch.</td></tr>
+  <tr><td>Mode</td><td class="num">off</td><td><code>off</code> rewrites M7/M8 to M9; <code>mist</code> to M7; <code>flood</code> to M8; <code>remove</code> drops the words entirely (a block that held only coolant is removed); <code>keep</code> does nothing.</td></tr>
+</table>
+
+<h3>5.5 Coordinate offset</h3>
+<table>
+  <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+  <tr><td>Enabled</td><td class="num">off</td><td>Master switch.</td></tr>
+  <tr><td>Shift X / Y / Z</td><td class="num">0 / 0 / 0</td><td>Added to every absolute X, Y, Z word on motion blocks. Skipped on <code>G53</code> blocks (machine coordinates) and inside <code>G91</code> (incremental) blocks, with a note saying so.</td></tr>
+</table>
+
+<h3>5.6 Manual tool change</h3>
+<table>
+  <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+  <tr><td>Enabled</td><td class="num">off</td><td>Master switch.</td></tr>
+  <tr><td>Change X / Y</td><td class="num">0 / 0</td><td>Where the spindle parks so the tool can be reached.</td></tr>
+  <tr><td>Clearance Z</td><td class="num">10</td><td>Height used for the retract before travelling.</td></tr>
+  <tr><td>Restart spindle after</td><td class="num">on</td><td>If the spindle was on before the M6 and nothing in the next twelve blocks starts it again, add <code>M3 S…</code> with the previous speed.</td></tr>
+</table>
+<p>Each <code>M6</code> becomes:</p>
+<pre><code>(--- TOOL CHANGE T3 ---)
+G0 Z10                     ; retract to clearance
+G0 X0 Y0                   ; travel to the change position
+M5                         ; spindle off
+M0 (Change to T3, then press cycle start)
+M3 S12000                  ; optional, only when the spindle was running</code></pre>
+<p>The hosted version can additionally run a touch-plate probe cycle at this point (<code>G38.2</code> into the plate, then <code>G10 L20 P… Z…</code> or <code>G92 Z…</code>, then retract). The offline file omits the probe, and no probe control is shown.</p>
+
+<h3>5.7 Machine limits</h3>
+<table>
+  <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+  <tr><td>Rapid rate (mm/min)</td><td class="num">5000</td><td>Used only for time estimates.</td></tr>
+  <tr><td>Envelope X / Y</td><td class="num">300 / 800</td><td>Any position beyond <code>±envelope</code> raises an envelope warning.</td></tr>
+  <tr><td>Minimum Z</td><td class="num">-100</td><td>A rapid ending below this is an error.</td></tr>
+  <tr><td>Max feed</td><td class="num">6000</td><td>A feed above this raises a warning.</td></tr>
+</table>
+
+<h3>5.8 Checker rules</h3>
+<table>
+  <tr><th>Switch</th><th>Default</th><th>Silences</th></tr>
+  <tr><td>Ignore spindle state</td><td class="num">off</td><td>“Cutting with the spindle off” — turn it on for machines with no spindle control and the header reads zero errors.</td></tr>
+  <tr><td>Ignore missing feed</td><td class="num">off</td><td>“Cutting with no feed rate”, and the feed-over-maximum warning.</td></tr>
+  <tr><td>Ignore rapids below safe Z</td><td class="num">off</td><td>The rapid-below-safe-Z warning (common on peck cycles).</td></tr>
+  <tr><td>Ignore machine limits</td><td class="num">off</td><td>Envelope and minimum-Z findings.</td></tr>
+</table>
+<p>A silenced check produces no finding and no count anywhere. The rules travel with the profile.</p>
+
+<span class="hnum">Section 6</span>
+<h2 id="s6">The pipeline, in order</h2>
+<p>Each stage receives the item list from the previous one and may rewrite <code>text</code>, set it to <code>null</code>, or insert generated items around it.</p>
+<ol>
+  <li><strong>Start &amp; stop</strong> — detect both boundaries, remove or keep, insert the two blocks.</li>
+  <li><strong>Tool changes</strong> — expand each M6.</li>
+  <li><strong>Offsets</strong> — shift absolute coordinates.</li>
+  <li><strong>Feed &amp; speed</strong> — scale F and S, clamp.</li>
+  <li><strong>Coolant</strong> — rewrite or strip M7/M8/M9.</li>
+  <li><strong>Rapids</strong> — convert and repair (section 7).</li>
+  <li><strong>Manual edits</strong> — apply rewritten and deleted lines, then line moves, then inserted blocks.</li>
+  <li><strong>Sections</strong> — split, order, hide, delete, append inserted modules.</li>
+</ol>
+<p>Order matters: rapids run after the overrides so a rewritten line keeps its feed; manual edits run after every automatic step so a hand edit always wins; sections run last so they saw the final text.</p>
+
+<span class="hnum">Section 7</span>
+<h2 id="s7">Rapid conversion maths</h2>
+<p><code>G0</code> means “as fast as the machine will go”; <code>G1</code> means “at the programmed feed”. A travel move that stays clear of the work should be a rapid, and everything else must be a feed. Two rules do all the work:</p>
+<pre><code>dxy       = hypot(to.x - from.x, to.y - from.y)
+dz        = to.z - from.z
+straightUp = dxy &lt; 0.001 and dz &gt; 0
+safe       = to.z &gt;= safeZ and (straightUp or from.z &gt;= safeZ)
+long enough = hypot(dxy, dz) &gt;= minimum length</code></pre>
+<pre><code>if the block has no axis word:      remember the mode, do nothing
+if motion is not 0 or 1:            forget the mode (arc, canned cycle…)
+if the block does not move:         remember explicit mode, do nothing
+if the block is an explicit G0:     leave it, output mode = rapid
+if safe and long enough:            retag the block to G0, output mode = rapid
+else if the source was G1
+     and output mode is not feed:   retag the block to G1 (modal repair)
+output mode = feed</code></pre>
+<p>Two details make it trustworthy:</p>
+<ul>
+  <li><strong>It tracks the output mode, not the input mode.</strong> Once a retract has been rewritten to G0, a following bare <code>Z-1</code> block would inherit rapid in the machine's modal state — so the plunge is explicitly rewritten to G1. This is the single most common way a naive converter ruins a program.</li>
+  <li><strong>It retags, never rebuilds.</strong> Only the G word is replaced; the F word, the other words and the comment survive byte for byte.</li>
+</ul>
+<p>Every retag writes a note onto the row (“G1 → G0 — travel above safe Z 5”), which is what the compare view and the detail strip show.</p>
+
+<span class="hnum">Section 8</span>
+<h2 id="s8">Sections and time estimates</h2>
+<p>One pass over the interpreted program, keeping the current section and three flags: has this section run any code, has it cut, and where did the last cut end.</p>
+<table>
+  <tr><th>Opens a new section</th><th>Kind</th></tr>
+  <tr><td>Everything before the first cut</td><td><span class="tag">Setup</span> — grey</td></tr>
+  <tr><td>The first feed move in a section that is not already a cut</td><td><span class="tag a">Cut</span> — amber</td></tr>
+  <tr><td>An operation comment (<code>(2D Pocket1)</code>, <code>(Drill1)</code>…) once the current section has run code — the comment becomes the title</td><td><span class="tag a">Cut</span></td></tr>
+  <tr><td>A rapid after a cutting move whose landing point is more than 0.5&nbsp;mm from where the last cut ended</td><td><span class="tag o">Move</span> — green</td></tr>
+  <tr><td>An M6 once the machine has cut, travelled, or is already in a tool change</td><td><span class="tag b">Toolchange</span> — red</td></tr>
+</table>
+<p>Why the 0.5&nbsp;mm test: a step-down or a peck cycle retracts straight up and comes back down in the same place. That is not travel, and treating it as travel would shatter a drilling block into hundreds of one-line sections. Moving to a new XY is travel, and that is a Move section. Comments written by the tool itself (an expanded tool change) are ignored by the splitter so they cannot create sections.</p>
+<p>Colours cycle amber → green → blue → red → violet down the file, so neighbouring sections never look the same. Bands can be collapsed (chevron), moved up or down (which reorders the output), hidden (kept in the list, greyed, left out of the file) or deleted (removed from the list and the file) — and a module can be inserted after any of them.</p>
+<p><strong>Time estimate.</strong> For each move: distance ÷ feed for feed moves, distance ÷ rapid rate for rapids, ×60 for seconds, summed per section and for the whole file. Arc length uses chord-plus-sagitta from I/J, or the true arc length when R is given. When the file is in inches, distances are multiplied by 25.4 first. It is an orientation figure, not a schedule: acceleration, corners and pauses are not modelled.</p>
+
+<span class="hnum">Section 9</span>
+<h2 id="s9">The checker</h2>
+<p>Findings carry a line, a severity, a stable code and a message. Errors block a clean sign-off; warnings do not.</p>
+<table>
+  <tr><th>Code</th><th>Severity</th><th>Meaning</th></tr>
+  <tr><td><code>no-units</code></td><td><span class="tag w">warning</span></td><td>Motion before any G20/G21.</td></tr>
+  <tr><td><code>no-distance-mode</code></td><td><span class="tag w">warning</span></td><td>Motion before any G90/G91.</td></tr>
+  <tr><td><code>no-spindle</code></td><td><span class="tag b">error</span></td><td>A cutting move with the spindle off.</td></tr>
+  <tr><td><code>no-feed</code></td><td><span class="tag b">error</span></td><td>A cutting move with no feed rate set.</td></tr>
+  <tr><td><code>feed-over-max</code></td><td><span class="tag w">warning</span></td><td>Feed above the machine's maximum.</td></tr>
+  <tr><td><code>rapid-below-safe</code></td><td><span class="tag w">warning</span></td><td>A rapid that ends below safe Z.</td></tr>
+  <tr><td><code>outside-envelope</code></td><td><span class="tag w">warning</span></td><td>X or Y beyond the configured envelope.</td></tr>
+  <tr><td><code>below-min-z</code></td><td><span class="tag b">error</span></td><td>A rapid below the machine's minimum Z.</td></tr>
+  <tr><td><code>canned-cycle</code></td><td><span class="tag b">error</span></td><td>G81–G89, which FluidNC and most hobby controllers do not run.</td></tr>
+  <tr><td><code>arc-no-centre</code></td><td><span class="tag b">error</span></td><td>An arc with neither I/J nor R.</td></tr>
+  <tr><td><code>arc-mixed</code></td><td><span class="tag w">warning</span></td><td>An arc giving both I/J and R.</td></tr>
+  <tr><td><code>tool-change-no-pause</code></td><td><span class="tag w">warning</span></td><td>An M6 with no M0 after it.</td></tr>
+  <tr><td><code>no-end</code></td><td><span class="tag w">warning</span></td><td>No M2/M30 anywhere.</td></tr>
+  <tr><td><code>spindle-left-on</code></td><td><span class="tag w">warning</span></td><td>The program ends with the spindle still running.</td></tr>
+  <tr><td><code>g92-shift</code></td><td><span class="tag">note</span></td><td>G92 shifts the coordinate system and is easy to leave behind.</td></tr>
+</table>
+
+<span class="hnum">Section 10</span>
+<h2 id="s10">Editing, selection and undo</h2>
+<p>Manual work is four independent collections, all keyed by line key, all fed back into the pipeline on every render:</p>
+<ul>
+  <li><code>edits</code> — <code>{ key: "new text" }</code>, or <code>null</code> for “delete this line”.</li>
+  <li><code>inserts</code> — <code>[{ id, afterKey, text }]</code> for blocks typed by hand.</li>
+  <li><code>moves</code> — <code>[{ key, dir }]</code>, applied in order, one position at a time.</li>
+  <li><code>cuts</code> — <code>{ order, hidden, deleted, inserts, collapsed }</code> for sections.</li>
+</ul>
+<p><strong>Selection.</strong> Click a row to select it; drag down the list to select a range; <code>Shift</code>-click to extend from the anchor. Clicking empty space clears.</p>
+<p><strong>Undo.</strong> Every mutation pushes a deep copy of those four collections onto an undo stack (80 deep) and clears the redo stack. Undo and redo swap the live state with the stack, so one keystroke reverses a shift, a delete, a section reorder or a module insert. <code>Ctrl/⌘+Z</code> undoes; <code>Ctrl+Y</code> or <code>⇧⌘Z</code> redoes; <code>Delete</code> removes the selection; <code>Ctrl+S</code> downloads. All are ignored while the caret is in an input, a textarea or a select.</p>
+
+<span class="hnum">Section 11</span>
+<h2 id="s11">Statistics</h2>
+<p>Computed twice — once for the original file, once for the processed one — and shown side by side, with any regression painted red and any improvement green.</p>
+<table>
+  <tr><th>Metric</th><th>Definition</th></tr>
+  <tr><td>Lines</td><td>Count of non-empty blocks.</td></tr>
+  <tr><td>Runtime</td><td>Σ distance ÷ feed (or ÷ rapid rate) × 60.</td></tr>
+  <tr><td>Cut distance</td><td>Σ length of feed moves that are not pure plunges.</td></tr>
+  <tr><td>Rapid distance</td><td>Σ length of every G0.</td></tr>
+  <tr><td>Plunge distance</td><td>Σ of feed moves straight down with no XY travel.</td></tr>
+  <tr><td>Arcs</td><td>Count of G2/G3.</td></tr>
+  <tr><td>Tool changes / Pauses</td><td>Count of M6 / M0.</td></tr>
+  <tr><td>Feed range, Spindle range</td><td>Minimum and maximum F and S actually used.</td></tr>
+  <tr><td>X / Y extent</td><td>Span of the toolpath, from the position of every commanded move.</td></tr>
+  <tr><td>Z range</td><td>Lowest and highest commanded Z.</td></tr>
+</table>
+
+<span class="hnum">Section 12</span>
+<h2 id="s12">Data model and storage</h2>
+<h3>MachineProfile</h3>
+<table>
+  <tr><th>Field</th><th>Type</th><th>Notes</th></tr>
+  <tr><td><code>name</code></td><td>string, required</td><td>e.g. “3080 · FluidNC”. Saving under an existing name asks before overwriting.</td></tr>
+  <tr><td><code>config</code></td><td>object</td><td>The entire settings object from section 5, including the checker rules.</td></tr>
+  <tr><td><code>notes</code></td><td>string</td><td>Free text (hosted version only).</td></tr>
+</table>
+<h3>GcodeJob</h3>
+<table>
+  <tr><th>Field</th><th>Type</th><th>Notes</th></tr>
+  <tr><td><code>file_name</code></td><td>string, required</td><td>The name in the header, e.g. <code>part_processed.nc</code>.</td></tr>
+  <tr><td><code>original_name</code></td><td>string</td><td>The name that was loaded.</td></tr>
+  <tr><td><code>original_file_uri</code>, <code>processed_file_uri</code></td><td>string</td><td>Hosted version: private storage URIs, read through signed URLs.</td></tr>
+  <tr><td><code>profile_name</code></td><td>string</td><td>Which setup produced it.</td></tr>
+  <tr><td><code>lines_before</code>, <code>lines_after</code>, <code>changes</code>, <code>errors</code>, <code>warnings</code></td><td>number</td><td>The run summary.</td></tr>
+  <tr><td><code>runtime_before</code>, <code>runtime_after</code></td><td>number</td><td>Seconds.</td></tr>
+  <tr><td><code>cut_mm</code>, <code>rapid_mm</code></td><td>number</td><td>Millimetres.</td></tr>
+</table>
+<h3>Offline storage keys</h3>
+<table>
+  <tr><th>Key</th><th>Holds</th></tr>
+  <tr><td><code>gg.settings.v1</code></td><td>The live settings object, written on every change.</td></tr>
+  <tr><td><code>gg.profiles.v1</code></td><td>An array of <code>{ name, config }</code>.</td></tr>
+  <tr><td><code>gg.jobs.v1</code></td><td>Up to twelve <code>{ fileName, date, text, lines, runtime, errors, warnings }</code>.</td></tr>
+</table>
+<p class="note"><b>Storage limits.</b> <code>localStorage</code> gives roughly 5&nbsp;MB per origin. Writes are wrapped so a full quota shows a message rather than failing silently, and the job list is capped at twelve entries, oldest dropped first. Nothing leaves the machine: loading a file uses the File API, and the output is a <code>Blob</code> download.</p>
+<p>In the hosted version both entities carry row-level security: read, update and delete only by the record's creator or an admin, and create stamped with the creator's id.</p>
+
+<span class="hnum">Section 13</span>
+<h2 id="s13">Build it yourself</h2>
+<h3>Option A — a single HTML file (what the offline workbench is)</h3>
+<ol>
+  <li>Create one <code>.html</code> file. Put the palette in a <code>:root</code> block of CSS variables and write the layout with CSS grid: <code>grid-template-columns: 322px minmax(0,1fr) 384px</code> under a fixed header.</li>
+  <li>Write the pure core first, in a script block that never touches the DOM: <code>parseBlock</code>, <code>interpret</code>, <code>splitSections</code>, the six transform stages, <code>analyzeProgram</code>, <code>processGcode</code>. Keeping it free of DOM calls means it can be unit-tested in Node by extracting the block and reading the exported functions.</li>
+  <li>Write the DOM layer in a second script: one <code>state</code> object, one <code>compute()</code> that calls <code>processGcode</code>, and small <code>render*</code> functions that rebuild the panel HTML from that state. Use event delegation with <code>data-*</code> attributes (<code>data-sw</code>, <code>data-num</code>, <code>data-sel</code>, <code>data-key</code>, <code>data-act</code>) so re-rendering never loses its handlers.</li>
+  <li>Render the compare view windowed: a spacer of <code>rows × 20px</code>, absolutely positioned rows for the visible slice, re-rendered on scroll.</li>
+  <li>Persist with <code>localStorage</code>, guarded by <code>try/catch</code>.</li>
+  <li>Test the core in Node before touching the browser.</li>
+</ol>
+<h3>Option B — a React app</h3>
+<ol>
+  <li><code>npm create vite@latest gcode-guardian -- --template react</code>, then <code>npm i</code>.</li>
+  <li><code>npm i tailwindcss postcss autoprefixer lucide-react</code>, <code>npx tailwindcss init -p</code>, and map the same palette into Tailwind colour tokens.</li>
+  <li>Reuse the same pure modules — they are plain functions and port unchanged. Split the UI into <code>Workbench</code>, <code>WorkbenchHeader</code>, <code>CodeToolbar</code>, <code>CodeCompare</code>, <code>LineDetail</code>, <code>SelectionBar</code>, <code>ControlPanel</code> with one file per settings card, <code>StatsPanel</code>, <code>IssuesPanel</code>, <code>ReferencePanel</code>, <code>JobsPanel</code>.</li>
+  <li>Keep the compare view's row contract identical: <code>items → rows → display list</code>, addressed by key.</li>
+</ol>
+<h3>Palette</h3>
+<pre><code>background #0e1014   panel #15181e   raised #1b1f27
+border #272c36      ink #e8ebf0     dim #98a1b0
+amber (primary) #f5a623   ok #38b48b   warn #e8a33d   error #e0574f
+section rails: #f5a623 #38b48b #4aa3e0 #e0574f #a07ce8
+type: IBM Plex Mono for anything numeric or code, IBM Plex Sans for labels
+row height 20px · code 11.5px · labels 10–11px uppercase at 0.13em tracking</code></pre>
+
+<span class="hnum">Section 14</span>
+<h2 id="s14">Test files and acceptance</h2>
+<h3>Write these files and run them</h3>
+<ul>
+  <li><strong>Fusion-style</strong>, with <code>(2D Pocket1)</code>/<code>(Drill1)</code> comments and an M6 per tool — expect Setup, Cut, Toolchange, Cut, with the tool change as its own band and the travel inside a Move band.</li>
+  <li><strong>Modal motion only</strong> — <code>G0 Z5</code>, then bare <code>X10 Y10</code>, then <code>G1 Z-1</code>, then bare <code>X40</code>. The retag must not turn the plunge into a rapid; the output must show <code>G1 Z-1</code> explicitly.</li>
+  <li><strong>Peck drilling</strong> — retract and re-plunge at the same XY. It must stay one cut section, not explode into twenty.</li>
+  <li><strong>No spindle commands</strong> — with “Ignore spindle state” on, the header must read zero errors.</li>
+  <li><strong>Inch file</strong> (<code>G20</code>) — distances and times convert, positions do not.</li>
+  <li><strong>Long file</strong> — 50&nbsp;000 lines: scrolling stays smooth, and the app does not freeze on load.</li>
+  <li><strong>Storage</strong> — save twelve jobs, then a thirteenth; the oldest drops out and nothing throws.</li>
+</ul>
+<h3>Acceptance checklist</h3>
+<ul>
+  <li>Loading a file never modifies it; the download is a new file with a <code>_processed</code> suffix and the name from the header field.</li>
+  <li>Every switch changes the output immediately and the changed row is painted amber.</li>
+  <li>Bands show colour, line count and a rough time; collapsing, reordering, hiding and deleting all change the output.</li>
+  <li>An inserted module appears exactly where it lands, with visible line numbers.</li>
+  <li>Every manual change undoes and redoes, by button and by keyboard.</li>
+  <li>Findings jump to their line; the checker switches silence the right rules.</li>
+  <li>A saved profile restores every setting, including the checker rules.</li>
+  <li>Nothing on screen claims a capability the file does not have.</li>
+</ul>
+
+<span class="hnum">Section 15</span>
+<h2 id="s15">Hand-off paragraph</h2>
+<p class="note">Build a client-only workbench for auditing and rewriting G-code. Parse each block into letter/number words and interpret the program into motion records (position, feed, spindle, units, distance mode, tool). Show original and processed lines side by side with a plain-English description, in a windowed 20&nbsp;px-row scroller grouped into coloured collapsible sections: Setup, one per cut, a Move band wherever a rapid repositions to a new place, and a Toolchange band per M6 — each with a rough runtime. Offer switchable processing steps — rapid conversion that repairs modal state, startup/shutdown replacement, feed and spindle override, coolant, offsets, expanded manual tool changes — plus per-line editing with insert, delete, shift and full undo/redo. Run a checker that flags errors and warnings and whose rule groups can be silenced per profile. Show before/after statistics. Persist profiles and finished jobs locally, and never upload the file.</p>
+
+<footer>
+  <p>G-Code Guardian · project brief (offline edition). Self-contained: no external styles, scripts, fonts or images. Open it directly from your computer, or print it — the print stylesheet switches to black on white.</p>
+</footer>
+
+</div>
+</body>
+</html>
