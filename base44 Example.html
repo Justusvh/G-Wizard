@@ -1,0 +1,1942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>G-Code Guardian · offline workbench</title>
+<style>
+  :root{
+    --bg:#0e1014; --panel:#15181e; --panel2:#1b1f27; --line:#272c36; --line2:#333a47;
+    --ink:#e8ebf0; --dim:#98a1b0; --dim2:#6d7686;
+    --amber:#f5a623; --ok:#38b48b; --warn:#e8a33d; --bad:#e0574f; --blue:#4aa3e0; --violet:#a07ce8;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --row:20px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 var(--sans);overflow:hidden;display:flex;flex-direction:column;height:100vh}
+  button,input,select,textarea{font-family:inherit;color:inherit}
+  button{cursor:pointer}
+  .mono{font-family:var(--mono)}
+  /* ---------- header ---------- */
+  header{display:flex;align-items:center;gap:14px;padding:7px 10px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:8px}
+  .mark{width:26px;height:26px;border-radius:5px;background:rgba(245,166,35,.15);color:var(--amber);display:grid;place-items:center;font-family:var(--mono);font-weight:700;font-size:12px}
+  .brand b{font-size:13px;letter-spacing:-.01em;display:block;line-height:1.1}
+  .brand small{font-size:9.5px;color:var(--dim2);letter-spacing:.06em;text-transform:uppercase}
+  .sep{width:1px;height:22px;background:var(--line)}
+  #fname{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:4px 6px;font-family:var(--mono);font-size:11.5px;width:230px}
+  #fname:focus{outline:1px solid var(--amber);border-color:var(--amber)}
+  .pill{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:2px 7px;font-size:10px;color:var(--dim)}
+  .pill.bad{color:var(--bad);border-color:rgba(224,87,79,.4);background:rgba(224,87,79,.1)}
+  .pill.warn{color:var(--warn);border-color:rgba(232,163,61,.4);background:rgba(232,163,61,.1)}
+  .pill.ok{color:var(--ok);border-color:rgba(56,180,139,.4);background:rgba(56,180,139,.1)}
+  .spacer{flex:1}
+  .btn{border:1px solid var(--line);background:var(--panel2);border-radius:4px;padding:4px 9px;font-size:11px;color:var(--dim);transition:.12s}
+  .btn:hover{color:var(--ink);border-color:var(--line2)}
+  .btn.pri{background:var(--amber);border-color:var(--amber);color:#171104;font-weight:600}
+  .btn.pri:hover{filter:brightness(1.08)}
+  .btn.sm{padding:2px 6px;font-size:10px}
+  .btn[aria-pressed="true"]{border-color:rgba(245,166,35,.45);background:rgba(245,166,35,.12);color:var(--amber)}
+  select.sel,input.inp{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:3px 6px;font-size:11px}
+  /* ---------- layout ---------- */
+  main{display:grid;grid-template-columns:322px minmax(0,1fr) 384px;flex:1;min-height:0}
+  .col{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  .col.left{border-right:1px solid var(--line);overflow-y:auto}
+  .col.right{border-left:1px solid var(--line)}
+  .col.center{padding:6px 8px;gap:6px}
+  /* ---------- panels ---------- */
+  .card{border:1px solid var(--line);border-radius:5px;background:var(--panel);overflow:hidden;margin-bottom:6px}
+  .card>.head{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid var(--line)}
+  .card>.head .t{flex:1;min-width:0;font-size:10px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--dim);cursor:pointer;display:flex;align-items:center;gap:5px}
+  .card>.body{padding:7px 8px 9px;display:flex;flex-direction:column;gap:6px}
+  .card.closed>.body{display:none}
+  .sw{position:relative;width:30px;height:15px;border-radius:999px;background:var(--line2);border:0;padding:0;flex:0 0 auto}
+  .sw::after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:var(--dim2);transition:.15s}
+  .sw[aria-checked="true"]{background:rgba(245,166,35,.35)}
+  .sw[aria-checked="true"]::after{left:17px;background:var(--amber)}
+  .row{display:flex;align-items:center;gap:8px;min-height:20px}
+  .row>span{flex:1;min-width:0;font-size:11px;color:var(--dim)}
+  .row input[type=number],.row input[type=text]{width:68px;background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:2px 5px;font-family:var(--mono);font-size:11px;text-align:right}
+  .row input[type=checkbox]{accent-color:var(--amber)}
+  .row select{width:104px;background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:2px 4px;font-size:11px}
+  textarea.code{width:100%;min-height:66px;background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:5px;font-family:var(--mono);font-size:11px;line-height:1.5;resize:vertical}
+  .note{font-size:10.5px;color:var(--dim2);line-height:1.45}
+  /* ---------- toolbar ---------- */
+  .toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:0 0 auto}
+  .seg{display:flex;gap:1px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);padding:2px}
+  .seg button{border:0;background:none;border-radius:3px;padding:2px 7px;font-size:11px;color:var(--dim)}
+  .seg button[aria-pressed="true"]{background:var(--amber);color:#171104;font-weight:600}
+  .search{display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);padding:3px 7px}
+  .search input{border:0;background:none;outline:none;font-size:11px;width:120px}
+  .counts{margin-left:auto;display:flex;gap:11px;font-family:var(--mono);font-size:10.5px;color:var(--dim2)}
+  /* ---------- compare ---------- */
+  .cmp{display:flex;flex-direction:column;min-height:0;flex:1;border:1px solid var(--line);border-radius:5px;background:var(--panel);overflow:hidden}
+  .cmp .hd{display:grid;border-bottom:1px solid var(--line);background:rgba(0,0,0,.25);flex:0 0 auto}
+  .cmp .hd div{padding:4px 8px;font-size:9.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--dim2)}
+  .cmp .hd div+div{border-left:1px solid var(--line)}
+  .scroller{position:relative;overflow-y:auto;flex:1;min-height:0;user-select:none}
+  .vrow{position:absolute;left:0;right:0;display:grid;height:var(--row)}
+  .vrow:hover{background:rgba(255,255,255,.03)}
+  .vrow.sel{background:rgba(245,166,35,.13);box-shadow:inset 0 0 0 1px rgba(245,166,35,.4)}
+  .cell{font-family:var(--mono);font-size:11.5px;line-height:20px;padding:0 8px;white-space:pre;overflow:hidden;text-overflow:ellipsis;border-left:1px solid rgba(39,44,54,.8)}
+  .cell.num{display:flex;align-items:center;justify-content:flex-end;gap:5px;padding-right:8px;color:var(--dim2);font-size:10px;border-left:0;position:relative}
+  .strip{position:absolute;left:0;top:3px;bottom:3px;width:2px;border-radius:0 2px 2px 0;background:var(--dim2)}
+  .dot{width:5px;height:5px;border-radius:50%}
+  .o{color:rgba(232,235,240,.72)}
+  .del{text-decoration:line-through;color:rgba(224,87,79,.75)}
+  .add{color:var(--ok);background:rgba(56,180,139,.1)}
+  .chg{color:var(--warn);background:rgba(232,163,61,.1)}
+  .band{position:absolute;left:0;right:0;height:var(--row);display:flex;align-items:center;gap:6px;padding:0 6px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .band .bt{flex:1;min-width:0;font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .band .bs{font-family:var(--mono);font-size:9.5px;opacity:.8}
+  .band button{border:0;background:none;padding:1px;color:inherit;opacity:.75;line-height:0}
+  .band button:hover{opacity:1}
+  .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:30px}
+  .drop{border:1px dashed var(--line2);border-radius:6px;padding:26px 30px;color:var(--dim2);font-size:12px;line-height:1.7}
+  .drop b{color:var(--ink);display:block;font-size:14px;margin-bottom:6px}
+  /* ---------- detail ---------- */
+  .detail{flex:0 0 auto;border:1px solid var(--line);border-radius:5px;background:var(--panel);padding:7px 8px}
+  .detail .dh{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+  .detail .dh .k{font-family:var(--mono);font-size:10px;color:var(--dim2)}
+  .detail .gh{display:flex;gap:6px;align-items:flex-start}
+  .detail textarea{flex:1;min-height:44px;background:var(--bg);border:1px solid var(--line2);border-radius:3px;padding:5px;font-family:var(--mono);font-size:11.5px;resize:vertical}
+  .detail .acts{display:flex;flex-direction:column;gap:4px}
+  .notes{font-size:10.5px;color:var(--warn);margin-top:4px}
+  /* ---------- right tabs ---------- */
+  .tabs{display:flex;border-bottom:1px solid var(--line);flex:0 0 auto;background:var(--panel)}
+  .tabs button{flex:1;border:0;background:none;padding:7px 4px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim2);border-bottom:2px solid transparent}
+  .tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--amber);background:rgba(245,166,35,.06)}
+  .tabpane{overflow-y:auto;padding:9px;min-height:0;flex:1}
+  table.metrics{width:100%;border-collapse:collapse;font-size:11px}
+  table.metrics th{text-align:left;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim2);padding:4px 4px;border-bottom:1px solid var(--line)}
+  table.metrics td{padding:3px 4px;border-bottom:1px solid rgba(39,44,54,.6);font-family:var(--mono);font-size:11px}
+  table.metrics td:first-child{font-family:var(--sans);color:var(--dim)}
+  table.metrics td.n{text-align:right}
+  table.metrics td.up{color:var(--bad)} table.metrics td.down{color:var(--ok)}
+  .finding{display:flex;gap:6px;align-items:flex-start;padding:5px 6px;border:1px solid var(--line);border-radius:4px;margin-bottom:4px;font-size:11px;cursor:pointer}
+  .finding:hover{border-color:var(--line2);background:rgba(255,255,255,.02)}
+  .finding .ln{font-family:var(--mono);font-size:10px;color:var(--dim2);min-width:34px}
+  .finding .sev{width:6px;height:6px;border-radius:50%;margin-top:5px;flex:0 0 auto}
+  .dictrow{border-bottom:1px solid rgba(39,44,54,.6);padding:5px 2px}
+  .dictrow b{font-family:var(--mono);font-size:11.5px;color:var(--amber);margin-right:7px}
+  .dictrow span{font-size:11px;color:var(--dim)}
+  .job{border:1px solid var(--line);border-radius:4px;padding:6px 7px;margin-bottom:5px}
+  .job .jt{display:flex;justify-content:space-between;gap:8px;font-size:11.5px}
+  .job .jm{font-family:var(--mono);font-size:10px;color:var(--dim2);margin-top:3px}
+  .job .ja{display:flex;gap:4px;margin-top:5px}
+  .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line2);border-radius:5px;padding:7px 14px;font-size:11.5px;z-index:99;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-track{background:var(--bg)}
+  ::-webkit-scrollbar-thumb{background:var(--line2);border-radius:6px}
+  @media (max-width:1100px){ main{grid-template-columns:280px minmax(0,1fr) 320px} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="mark">G</div>
+    <div><b>G-Code Guardian</b><small>offline workbench</small></div>
+  </div>
+  <div class="sep"></div>
+  <div style="display:flex;align-items:center;gap:6px">
+    <input id="fname" value="" placeholder="no file loaded" aria-label="File name">
+  </div>
+  <div id="badges" style="display:flex;gap:5px"></div>
+  <div class="spacer"></div>
+  <select id="profiles" class="sel" title="Load a saved profile" style="width:150px"><option value="">— profiles —</option></select>
+  <button class="btn" id="btnOpen">Open file</button>
+  <button class="btn" id="btnSave">Save job</button>
+  <button class="btn pri" id="btnDownload">Download</button>
+  <input type="file" id="file" accept=".nc,.gcode,.tap,.ngc,.txt,.gc,text/plain" hidden>
+</header>
+
+<main>
+  <aside class="col left" id="left"></aside>
+  <section class="col center">
+    <div class="toolbar">
+      <div class="seg">
+        <button id="undo" title="Undo (Ctrl+Z)">↶</button>
+        <button id="redo" title="Redo (Ctrl+Y)">↷</button>
+      </div>
+      <div class="seg" id="filters">
+        <button data-f="all" aria-pressed="true">All lines</button>
+        <button data-f="changed" aria-pressed="false">Changed</button>
+      </div>
+      <div class="search"><span style="color:var(--dim2)">⌕</span><input id="q" placeholder="Filter lines…"></div>
+      <button class="btn" id="explain" aria-pressed="true">Explanations</button>
+      <button class="btn" id="reset" hidden>Reset manual edits</button>
+      <div class="counts" id="counts"></div>
+    </div>
+
+    <div class="cmp">
+      <div class="hd" id="cmpHead"></div>
+      <div class="scroller" id="scroller">
+        <div id="spacer" style="position:relative"></div>
+        <div class="empty" id="empty">
+          <div class="drop">
+            <b>Open a G-code file</b>
+            Drag a file anywhere here, or use Open file.<br>
+            Nothing is uploaded — the file is read in this browser only.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="detail" id="detail"></div>
+  </section>
+  <aside class="col right">
+    <div class="tabs" id="tabs">
+      <button data-tab="stats" aria-selected="true">Stats &amp; checker</button>
+      <button data-tab="dict" aria-selected="false">Dictionary</button>
+      <button data-tab="jobs" aria-selected="false">Jobs</button>
+    </div>
+    <div class="tabpane" id="pane"></div>
+  </aside>
+</main>
+
+<script id="core">
+/* =========================================================================
+   CORE — pure functions, no DOM. Safe to unit-test in Node.
+   ========================================================================= */
+
+function defaultSettings(){
+  return {
+    safeZ: 5,
+    rapidify: true, rapidMinLen: 0,
+    ioEnabled: true, startMode: "replace", endMode: "replace",
+    startupCode: "G21\nG90\nG94\nG17\nG54\nM5",
+    shutdownCode: "M5\nM9\nG0 Z10\nM30",
+    startDetect: { mode: "auto", marker: "", count: 8 },
+    endDetect:   { mode: "auto", marker: "", count: 8 },
+    offsetsEnabled: false, offsetX: 0, offsetY: 0, offsetZ: 0,
+    overrideEnabled: true, feedFactor: 100, spindleFactor: 100, maxFeed: 0,
+    coolantEnabled: false, coolantMode: "off",
+    toolChangeEnabled: false,
+    tc: { x: 0, y: 0, clearanceZ: 10, restoreSpindle: true },
+    machine: { rapidRate: 5000, envelopeX: 300, envelopeY: 800, minZ: -100, maxFeed: 6000 },
+    checks: { spindle: false, feed: false, rapidZ: false, limits: false }
+  };
+}
+
+const AXES = ["X", "Y", "Z"];
+const ARC_AXES = ["I", "J", "K", "R"];
+
+function parseBlock(raw){
+  const comments = [];
+  let s = String(raw == null ? "" : raw);
+  s = s.replace(/\(([^)]*)\)/g, (m, c) => { comments.push(c.trim()); return " "; });
+  const semi = s.indexOf(";");
+  if (semi >= 0){ comments.push(s.slice(semi + 1).trim()); s = s.slice(0, semi); }
+  const words = [];
+  const re = /([A-Za-z])\s*(-?\d*\.?\d+)?/g;
+  let m;
+  while ((m = re.exec(s)) !== null){
+    words.push({ letter: m[1].toUpperCase(), value: m[2] === undefined ? null : parseFloat(m[2]) });
+  }
+  return { raw: String(raw == null ? "" : raw), words, comments };
+}
+
+function fmtNum(v){
+  const n = Number(v);
+  if (!isFinite(n)) return "0";
+  const r = Math.round(n * 1000) / 1000;
+  return String(r);
+}
+
+function arcLength(from, to, w){
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const chord = Math.hypot(dx, dy);
+  if (w && w.R != null){
+    const r = Math.abs(w.R), c = Math.min(chord / 2, r);
+    if (c <= 0) return chord;
+    return 2 * Math.asin(c / r) * r;
+  }
+  return chord * 1.12; // rough arc allowance when only I/J is given
+}
+
+/* Interpret a program into per-line machine state records. */
+function interpret(texts, machine){
+  const rapidRate = (machine && Number(machine.rapidRate)) || 5000;
+  const st = { x:0, y:0, z:0, feed:0, speed:0, on:false, motion:null, units:"mm",
+               dist:"abs", wcs:"G54", tool:null, coolant:0 };
+  let unitsSet = false, distSet = false, sawEnd = false;
+  const recs = [];
+
+  texts.forEach((text, i) => {
+    const block = parseBlock(text);
+    const before = Object.assign({}, st);
+    let motionWord = null, hasAxis = false, sawSpindle = false;
+
+    for (const w of block.words){
+      if (w.letter === "G" && w.value != null){
+        const v = w.value;
+        if (v === 20){ st.units = "in"; unitsSet = true; }
+        else if (v === 21){ st.units = "mm"; unitsSet = true; }
+        else if (v === 90){ st.dist = "abs"; distSet = true; }
+        else if (v === 91){ st.dist = "inc"; distSet = true; }
+        else if (v === 17 || v === 18 || v === 19){ st.plane = "G" + v; }
+        else if (v === 90.1 || v === 91.1){ st.arcDist = v; }
+        else if (v >= 54 && v <= 59){ st.wcs = "G" + v; }
+        else if (v === 0 || v === 1 || v === 2 || v === 3){ motionWord = v; st.motion = v; }
+      }
+      if (w.letter === "M" && w.value != null){
+        const v = w.value;
+        if (v === 3 || v === 4){ st.on = true; sawSpindle = true; }
+        if (v === 5) st.on = false;
+        if (v === 7 || v === 8) st.coolant = v;
+        if (v === 9) st.coolant = 0;
+        if (v === 2 || v === 30) sawEnd = true;
+      }
+      if (w.letter === "F" && w.value != null) st.feed = w.value;
+      if (w.letter === "S" && w.value != null) st.speed = w.value;
+      if (w.letter === "T" && w.value != null) st.tool = w.value;
+      if (AXES.includes(w.letter) && w.value != null) hasAxis = true;
+    }
+
+    const axisVal = {};
+    for (const w of block.words){
+      if ((AXES.includes(w.letter) || ARC_AXES.includes(w.letter)) && w.value != null) axisVal[w.letter] = w.value;
+    }
+
+    const scale = st.units === "in" ? 25.4 : 1;
+    const from = { x: st.x, y: st.y, z: st.z };
+    let to = { x: st.x, y: st.y, z: st.z };
+    if (st.motion !== null && hasAxis && st.dist === "abs"){
+      to = {
+        x: axisVal.X != null ? axisVal.X : st.x,
+        y: axisVal.Y != null ? axisVal.Y : st.y,
+        z: axisVal.Z != null ? axisVal.Z : st.z
+      };
+    } else if (st.motion !== null && hasAxis && st.dist === "inc"){
+      to = {
+        x: st.x + (axisVal.X || 0),
+        y: st.y + (axisVal.Y || 0),
+        z: st.z + (axisVal.Z || 0)
+      };
+    }
+    st.x = to.x; st.y = to.y; st.z = to.z;
+
+    const dxy = Math.hypot(to.x - from.x, to.y - from.y) * scale;
+    const dz = (to.z - from.z) * scale;
+    const moved = st.motion !== null && hasAxis && (Math.abs(dxy) > 1e-9 || Math.abs(dz) > 1e-9);
+    let len = Math.hypot(dxy, dz);
+    if (st.motion === 2 || st.motion === 3) len = arcLength(from, to, axisVal) * scale;
+
+    let secs = 0;
+    if (moved){
+      if (st.motion === 0) secs = (len / rapidRate) * 60;
+      else if (st.feed > 0) secs = (len / st.feed) * 60;
+    }
+
+    recs.push({
+      i, text, block, before, motion: st.motion, motionWord, hasAxis,
+      from, to, dxy, dz, len, moved, feed: st.feed, on: st.on, speed: st.speed,
+      units: st.units, dist: st.dist, wcs: st.wcs, tool: st.tool, coolant: st.coolant,
+      sawEnd, unitsSet, distSet, sawSpindle, secs
+    });
+  });
+
+  return recs;
+}
+
+/* ---------------- explanations ---------------- */
+function explain(rec){
+  if (!rec) return "";
+  const b = rec.block;
+  if (!b.words.length) return b.comments.length ? "Note: " + b.comments.join(" · ") : "Empty block";
+  const parts = [];
+  if (rec.motion === 0) parts.push(rec.moved ? "Rapid move, no cutting" : "Rapid command, no movement");
+  else if (rec.motion === 1) parts.push(rec.moved ? "Cutting move at feed rate" : "Feed command, no movement");
+  else if (rec.motion === 2 || rec.motion === 3) parts.push(rec.motion === 2 ? "Clockwise arc cut" : "Counter-clockwise arc cut");
+  if (rec.moved && rec.motion !== null){
+    const bits = [];
+    if (Math.abs(rec.dxy) > 1e-9) bits.push("in XY");
+    if (Math.abs(rec.dz) > 1e-9) bits.push(rec.dz > 0 ? "up" : "down");
+    if (bits.length) parts.push(bits.join(" and "));
+  }
+  for (const w of b.words){
+    if (w.letter === "M" && w.value === 6) parts.push("tool change");
+    if (w.letter === "M" && (w.value === 3 || w.value === 4)) parts.push("spindle starts");
+    if (w.letter === "M" && w.value === 5) parts.push("spindle stops");
+    if (w.letter === "M" && w.value === 30) parts.push("program ends");
+    if (w.letter === "M" && w.value === 2) parts.push("program ends");
+    if (w.letter === "M" && w.value === 0) parts.push("pauses for the operator");
+    if (w.letter === "M" && (w.value === 7 || w.value === 8)) parts.push("coolant on");
+    if (w.letter === "M" && w.value === 9) parts.push("coolant off");
+    if (w.letter === "G" && w.value === 28) parts.push("goes home");
+    if (w.letter === "G" && (w.value === 90.1)) parts.push("arcs use absolute centres");
+    if (w.letter === "G" && w.value === 53) parts.push("machine coordinates");
+  }
+  if (!parts.length) parts.push("Sets machine state");
+  if (b.comments.length) parts.push("“" + b.comments.join(" ") + "”");
+  return parts.join(" — ");
+}
+
+/* ---------------- section splitting ---------------- */
+function sectionTime(items){
+  return items.reduce((a, it) => a + (it.rec ? it.rec.secs : 0), 0);
+}
+
+function opTitle(text){
+  const b = parseBlock(text);
+  for (const c of b.comments) if (c && !/^[-=_*\s]+$/.test(c)) return c;
+  return null;
+}
+
+function splitSections(items, machine){
+  const live = items.filter((it) => it.text !== null);
+  const recs = interpret(live.map((it) => it.text), machine);
+  live.forEach((it, i) => { it.rec = recs[i]; });
+
+  const secs = [];
+  let n = 0;
+  const open = (kind, title) => {
+    const sec = { id: "s" + n++, kind, title, items: [] };
+    secs.push(sec);
+    return sec;
+  };
+  let cur = open("setup", "Setup");
+  let codeInCur = false, feedInCur = false, lastCutEnd = null, pendingTitle = null;
+  const DIST = 0.5;
+
+  for (const it of live){
+    const r = it.rec;
+    const words = r.block.words;
+    const m6 = words.some((w) => w.letter === "M" && w.value === 6);
+    const rapid = r.motion === 0 && r.moved;
+    const feed = (r.motion === 1 || r.motion === 2 || r.motion === 3) && r.moved;
+    const op = it.gen ? null : opTitle(r.text);
+    if (op) pendingTitle = op;
+
+    let opened = null;
+    if (m6 && (codeInCur || feedInCur || cur.kind === "move" || cur.kind === "cut")){
+      opened = open("toolchange", "Tool change");
+    } else if (rapid && cur.kind === "cut" && feedInCur && lastCutEnd &&
+               Math.hypot(r.to.x - lastCutEnd.x, r.to.y - lastCutEnd.y) > DIST){
+      opened = open("move", "Move");
+    } else if (op && codeInCur){
+      opened = open("cut", op);
+    } else if (feed && cur.kind !== "cut"){
+      opened = open("cut", pendingTitle || "Cut");
+    }
+
+    if (opened){ cur = opened; codeInCur = false; feedInCur = false; }
+
+    cur.items.push(it);
+    if (words.length) codeInCur = true;
+    if (feed){ feedInCur = true; lastCutEnd = { x: r.to.x, y: r.to.y }; }
+  }
+
+  /* name cuts after the first tool / operation when no comment was found */
+  let ci = 0;
+  for (const s of secs){
+    if (s.kind === "cut"){
+      ci += 1;
+      if (s.title === "Cut" || s.title === "First cut") s.title = "Cut " + ci;
+    }
+  }
+  secs.forEach((s) => { s.seconds = sectionTime(s.items); });
+  return secs;
+}
+
+/* ---------------- transformation stages ---------------- */
+function liveInterpret(items, machine){
+  const live = items.filter((it) => it.text !== null);
+  const recs = interpret(live.map((it) => it.text), machine);
+  live.forEach((it, i) => { it.rec = recs[i]; });
+  return live;
+}
+
+function rebuild(rec, mapWord){
+  const words = [];
+  for (const w of rec.block.words){
+    const out = mapWord ? mapWord(w) : w;
+    if (out) words.push(out);
+  }
+  const body = words.map((w) => w.letter + fmtNum(w.value)).join(" ");
+  const cm = rec.block.comments.length ? " ; " + rec.block.comments.join(" ; ") : "";
+  return body + cm;
+}
+
+function retag(rec, mode){
+  let placed = false;
+  const words = [];
+  for (const w of rec.block.words){
+    if (w.letter === "G" && (w.value === 0 || w.value === 1)){
+      if (!placed){ words.push({ letter: "G", value: mode }); placed = true; }
+      continue;
+    }
+    words.push(w);
+  }
+  if (!placed) words.unshift({ letter: "G", value: mode });
+  const body = words.map((w) => w.letter + fmtNum(w.value)).join(" ");
+  const cm = rec.block.comments.length ? " ; " + rec.block.comments.join(" ; ") : "";
+  return body + cm;
+}
+
+function isShutdownLine(r){
+  const w = r.block.words;
+  if (!w.length) return true;
+  if ((r.motion === 1 || r.motion === 2 || r.motion === 3) && r.moved) return false;
+  if (r.motion === 0 && r.moved && r.dxy > 0.001) return false;
+  const axes = w.filter((x) => AXES.includes(x.letter));
+  const rest = w.filter((x) => !AXES.includes(x.letter));
+  const onlySafe = rest.every((x) =>
+    x.letter === "N" || x.letter === "F" ||
+    (x.letter === "M" && [2, 5, 9, 30, 18, 84].includes(x.value)) ||
+    (x.letter === "G" && [0, 1, 21, 28, 28.1, 30, 53, 90, 92, 92.1].includes(x.value)));
+  if (!onlySafe) return false;
+  if (axes.length && !rest.some((x) => x.letter === "G" && [0, 1, 28, 28.1, 30, 53, 92, 92.1].includes(x.value))) return false;
+  return axes.every((x) => x.letter === "Z");
+}
+
+function isStartupLine(r){
+  const w = r.block.words;
+  if (!w.length) return true;
+  if ((r.motion === 1 || r.motion === 2 || r.motion === 3) && r.moved) return false;
+  const axes = w.filter((x) => AXES.includes(x.letter));
+  const rest = w.filter((x) => !AXES.includes(x.letter));
+  const ok = rest.every((x) =>
+    x.letter === "N" || x.letter === "F" || x.letter === "S" || x.letter === "T" ||
+    (x.letter === "M" && [5, 7, 8, 9].includes(x.value)) ||
+    (x.letter === "G" && [4, 10, 17, 18, 19, 20, 21, 28, 28.1, 30, 53, 54, 55, 56, 57, 58, 59, 90, 91, 92, 92.1, 94].includes(x.value)));
+  if (!ok) return false;
+  if (axes.length && !rest.some((x) => x.letter === "G" && [0, 1, 28, 28.1, 30, 53, 92, 92.1].includes(x.value))) return false;
+  return axes.every((x) => x.letter === "Z");
+}
+
+function leadingCommentsEnd(recs){
+  let i = 0;
+  while (i < recs.length && recs[i].block.words.length === 0) i += 1;
+  return i;
+}
+
+function detectStartupEnd(recs, s){
+  const d = s.startDetect || {};
+  const n = recs.length;
+  if (d.mode === "count") return Math.min(n, Math.max(0, Math.round(Number(d.count) || 0)));
+  if (d.mode === "marker"){
+    const m = String(d.marker || "").trim().toLowerCase();
+    if (m){
+      const i = recs.findIndex((r) => String(r.text || "").toLowerCase().includes(m));
+      if (i >= 0) return i;
+    }
+  }
+  let end = leadingCommentsEnd(recs);
+  const limit = Math.min(n, end + 40);
+  while (end < limit){
+    const r = recs[end];
+    if (r.block.words.length === 0){ end += 1; continue; }
+    if (opTitle(r.text) && end > 0) break;
+    if (!isStartupLine(r)) break;
+    end += 1;
+  }
+  return end;
+}
+
+function detectShutdownStart(recs, s){
+  const d = s.endDetect || {};
+  const n = recs.length;
+  if (d.mode === "count") return Math.max(0, n - Math.max(0, Math.round(Number(d.count) || 0)));
+  if (d.mode === "marker"){
+    const m = String(d.marker || "").trim().toLowerCase();
+    if (m){
+      for (let i = n - 1; i >= 0; i -= 1) if (String(recs[i].text || "").toLowerCase().includes(m)) return i;
+    }
+  }
+  let start = n;
+  const floor = Math.max(0, n - 15);
+  while (start > floor && isShutdownLine(recs[start - 1])) start -= 1;
+  return start;
+}
+
+function splitCode(text){
+  return String(text || "").replace(/\r\n?/g, "\n").split("\n").filter((l) => l.trim() !== "");
+}
+
+function applyIoBlocks(items, s){
+  if (!s.ioEnabled) return items;
+  const recsAll = interpret(items.map((it) => (it.text == null ? "" : it.text)), s.machine);
+  const n = items.length;
+  const startEnd = s.startMode === "keep" ? 0 : detectStartupEnd(recsAll, s);
+  const shutStart = s.endMode === "keep" ? n : detectShutdownStart(recsAll, s);
+  const dropStartTo = s.startMode === "replace" ? startEnd : 0;
+  const dropEndFrom = s.endMode === "replace" ? Math.max(shutStart, dropStartTo) : n;
+
+  const startAt = s.startMode === "replace" ? dropStartTo : s.startMode === "add" ? 0 : -1;
+  let endAt = -1;
+  if (s.endMode === "replace") endAt = dropEndFrom;
+  else if (s.endMode === "add"){
+    let tail = n;
+    while (tail > 0){
+      const t = String(items[tail - 1].text == null ? "" : items[tail - 1].text).trim();
+      if (t === "" || t === "%") tail -= 1; else break;
+    }
+    endAt = tail;
+  }
+
+  const out = [];
+  const push = (block, prefix, note) => block.forEach((line, i) =>
+    out.push({ key: prefix + "-" + i, source: null, original: "", text: line, gen: true, notes: [note] }));
+
+  for (let i = 0; i <= n; i += 1){
+    if (i === startAt) push(splitCode(s.startupCode), "start", "Startup block");
+    if (i === endAt) push(splitCode(s.shutdownCode), "end", "Shutdown block");
+    if (i === n) break;
+    const dropStart = i < dropStartTo, dropEnd = i >= dropEndFrom;
+    if (dropStart || dropEnd){
+      out.push(Object.assign({}, items[i], {
+        text: null,
+        notes: (items[i].notes || []).concat([dropStart ? "Removed — replaced by the startup block" : "Removed — replaced by the shutdown block"])
+      }));
+    } else out.push(items[i]);
+  }
+  return out;
+}
+
+function applyToolChanges(items, s){
+  if (!s.toolChangeEnabled) return items;
+  const live = liveInterpret(items, s.machine);
+  const pos = new Map(live.map((it, i) => [it.key, i]));
+  const spindleSoon = (key) => {
+    const idx = pos.get(key);
+    if (idx == null) return false;
+    for (let i = idx + 1; i < Math.min(live.length, idx + 12); i += 1){
+      if (live[i].rec.block.words.some((w) => w.letter === "M" && (w.value === 3 || w.value === 4))) return true;
+    }
+    return false;
+  };
+  const out = [];
+  for (const it of items){
+    if (it.text === null || !it.rec){ out.push(it); continue; }
+    const isM6 = it.rec.block.words.some((w) => w.letter === "M" && w.value === 6);
+    if (!isM6){ out.push(it); continue; }
+    const t = it.rec.tool != null ? it.rec.tool : it.rec.before.tool;
+    const zc = s.tc.clearanceZ;
+    const lines = [
+      "(" + "--- TOOL CHANGE " + (t != null ? "T" + t : "tool") + " ---" + ")",
+      "G0 Z" + fmtNum(zc),
+      "G0 X" + fmtNum(s.tc.x) + " Y" + fmtNum(s.tc.y),
+      "M5",
+      "M0 (Change to " + (t != null ? "T" + t : "the tool") + ", then press cycle start)"
+    ];
+    if (s.tc.restoreSpindle && it.rec.before.on && !spindleSoon(it.key)) lines.push("M3 S" + fmtNum(it.rec.speed));
+    out.push(Object.assign({}, it, { text: null, notes: (it.notes || []).concat(["Replaced — expanded into a manual tool change"]) }));
+    lines.forEach((line, i) => out.push({
+      key: it.key + "-tc" + i, source: null, original: "", text: line, gen: true, notes: ["Added by the tool change sequence"]
+    }));
+  }
+  return out;
+}
+
+function applyOffsets(items, s){
+  const dx = Number(s.offsetX) || 0, dy = Number(s.offsetY) || 0, dz = Number(s.offsetZ) || 0;
+  if (!s.offsetsEnabled || (!dx && !dy && !dz)) return items;
+  liveInterpret(items, s.machine);
+  for (const it of items){
+    if (it.text === null || it.gen || !it.rec) continue;
+    if (it.rec.motion === null || !it.rec.moved) continue;
+    if (it.rec.block.words.some((w) => w.letter === "G" && w.value === 53)){
+      it.notes = (it.notes || []).concat(["Offset skipped — machine coordinates (G53)"]); continue;
+    }
+    if (it.rec.before.dist === "inc"){
+      it.notes = (it.notes || []).concat(["Offset skipped — incremental move"]); continue;
+    }
+    let touched = false;
+    const text = rebuild(it.rec, (w) => {
+      if (w.letter === "X" && dx){ touched = true; return { letter: "X", value: w.value + dx }; }
+      if (w.letter === "Y" && dy){ touched = true; return { letter: "Y", value: w.value + dy }; }
+      if (w.letter === "Z" && dz){ touched = true; return { letter: "Z", value: w.value + dz }; }
+      return w;
+    });
+    if (touched){ it.text = text; it.notes = (it.notes || []).concat(["Offset applied"]); }
+  }
+  return items;
+}
+
+function applyOverrides(items, s){
+  if (!s.overrideEnabled) return items;
+  const ff = Number(s.feedFactor) || 100, sf = Number(s.spindleFactor) || 100, cap = Number(s.maxFeed) || 0;
+  if (ff === 100 && sf === 100 && !cap) return items;
+  liveInterpret(items, s.machine);
+  for (const it of items){
+    if (it.text === null || it.gen || !it.rec) continue;
+    let touched = false;
+    const text = rebuild(it.rec, (w) => {
+      if (w.letter === "F" && ff !== 100){
+        touched = true;
+        let v = Math.round(((w.value * ff) / 100) * 10) / 10;
+        if (cap && v > cap) v = cap;
+        return { letter: "F", value: v };
+      }
+      if (w.letter === "F" && cap && w.value > cap){ touched = true; return { letter: "F", value: cap }; }
+      if (w.letter === "S" && sf !== 100){ touched = true; return { letter: "S", value: Math.round((w.value * sf) / 100) }; }
+      return w;
+    });
+    if (touched){ it.text = text; it.notes = (it.notes || []).concat(["Feed / speed override"]); }
+  }
+  return items;
+}
+
+function applyCoolant(items, s){
+  if (!s.coolantEnabled) return items;
+  const mode = s.coolantMode || "off";
+  if (mode === "keep") return items;
+  const coolant = [7, 8, 9];
+  const target = mode === "off" ? 9 : mode === "mist" ? 7 : mode === "flood" ? 8 : null;
+  liveInterpret(items, s.machine);
+  for (const it of items){
+    if (it.text === null || it.gen || !it.rec) continue;
+    if (!it.rec.block.words.some((w) => w.letter === "M" && coolant.includes(w.value))) continue;
+    const words = [];
+    for (const w of it.rec.block.words){
+      if (w.letter === "M" && coolant.includes(w.value)){
+        if (target !== null) words.push({ letter: "M", value: target });
+        continue;
+      }
+      words.push(w);
+    }
+    const body = words.map((w) => w.letter + fmtNum(w.value)).join(" ");
+    const cm = it.rec.block.comments.length ? " ; " + it.rec.block.comments.join(" ; ") : "";
+    if (!body.trim()){ it.text = null; it.notes = (it.notes || []).concat(["Removed — coolant only"]); continue; }
+    it.text = body + cm;
+    it.notes = (it.notes || []).concat(["Coolant rewritten"]);
+  }
+  return items;
+}
+
+function applyRapids(items, s){
+  if (!s.rapidify) return items;
+  const live = liveInterpret(items, s.machine);
+  const safeZ = Number(s.safeZ) || 0;
+  const minLen = Number(s.rapidMinLen) || 0;
+  let outMode = null;
+
+  for (const it of live){
+    if (it.gen || !it.rec) continue;
+    const r = it.rec;
+    const explicit = (r.motionWord === 0 || r.motionWord === 1) ? r.motionWord : null;
+
+    if (!r.hasAxis){ if (explicit === 0 || explicit === 1) outMode = explicit; continue; }
+    if (r.motion !== 0 && r.motion !== 1){ outMode = null; continue; }
+    if (!r.moved){ if (explicit === 0 || explicit === 1) outMode = explicit; continue; }
+
+    const straightUp = r.dxy < 0.001 && r.dz > 0;
+    const endsAbove = r.to.z >= safeZ - 1e-9;
+    const startsAbove = r.from.z >= safeZ - 1e-9;
+    let rapid = endsAbove && (straightUp || startsAbove);
+    if (rapid && Math.hypot(r.dxy, r.dz) < minLen) rapid = false;
+
+    if (explicit === 0){ outMode = 0; continue; }
+    if (rapid){
+      if (explicit === 1 || outMode !== 0){
+        it.text = retag(r, 0);
+        it.notes = (it.notes || []).concat(["G1 → G0 — travel above safe Z " + fmtNum(safeZ)]);
+      }
+      outMode = 0; continue;
+    }
+    if (r.motion === 1 && explicit !== 1 && outMode !== 1){
+      it.text = retag(r, 1);
+      it.notes = (it.notes || []).concat(["G1 restored — drops below safe Z " + fmtNum(safeZ)]);
+    }
+    outMode = 1;
+  }
+  return items;
+}
+
+function applyManual(items, manual){
+  const edits = (manual && manual.edits) || {};
+  const inserts = (manual && manual.inserts) || [];
+  const moves = (manual && manual.moves) || [];
+
+  let next = items.map((it) => {
+    if (!Object.prototype.hasOwnProperty.call(edits, it.key)) return it;
+    const v = edits[it.key];
+    if (v === null) return Object.assign({}, it, { text: null, notes: (it.notes || []).concat(["Removed manually"]) });
+    if (v === it.text) return it;
+    return Object.assign({}, it, { text: v, notes: (it.notes || []).concat(["Edited manually"]) });
+  });
+
+  if (moves.length){
+    const arr = next.slice();
+    for (const mv of moves){
+      const i = arr.findIndex((x) => x.key === mv.key);
+      if (i < 0) continue;
+      const j = mv.dir < 0 ? i - 1 : i + 1;
+      if (j < 0 || j >= arr.length) continue;
+      const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+    }
+    next = arr;
+  }
+
+  if (!inserts.length) return next;
+
+  const by = new Map();
+  inserts.forEach((ins) => {
+    const list = by.get(ins.afterKey) || [];
+    list.push(ins);
+    by.set(ins.afterKey, list);
+  });
+  const out = [];
+  (by.get(null) || []).forEach((ins) => out.push({
+    key: ins.id, source: null, original: "", text: ins.text, gen: true, notes: ["Added manually"]
+  }));
+  for (const it of next){
+    out.push(it);
+    const list = by.get(it.key);
+    if (list) list.forEach((ins) => out.push({
+      key: ins.id, source: null, original: "", text: ins.text, gen: true, notes: ["Added manually"]
+    }));
+  }
+  return out;
+}
+
+function applyCuts(items, manual, machine){
+  const cuts = (manual && manual.cuts) || {};
+  const hidden = cuts.hidden || {}, deleted = cuts.deleted || {}, order = cuts.order || [], inserts = cuts.inserts || [];
+  const secs = splitSections(items, machine);
+  const byId = new Map(secs.map((s) => [s.id, s]));
+  const ordered = [];
+  order.forEach((id) => { const s = byId.get(id); if (s){ ordered.push(s); byId.delete(id); } });
+  byId.forEach((s) => ordered.push(s));
+
+  const out = [];
+  const meta = [];
+  ordered.forEach((sec, idx) => {
+    if (deleted[sec.id]) return;
+    const isHidden = Boolean(hidden[sec.id]);
+    const keys = [];
+    sec.items.forEach((it) => {
+      keys.push(it.key);
+      if (isHidden) out.push(Object.assign({}, it, { text: null, hiddenSection: true, notes: (it.notes || []).concat(["Section hidden"]) }));
+      else out.push(it);
+    });
+    if (!isHidden){
+      inserts.filter((ins) => ins.after === sec.id).forEach((ins) => {
+        splitCode(ins.text).forEach((line, i) => {
+          const key = ins.id + "-" + i;
+          out.push({ key, source: null, original: "", text: line, gen: true, notes: ["Inserted module"] });
+          keys.push(key);
+        });
+      });
+    }
+    meta.push({ id: sec.id, title: sec.title, kind: sec.kind, seconds: sec.seconds, keys, hidden: isHidden, colorIndex: idx % 5 });
+  });
+  return { items: out, sections: meta };
+}
+
+/* ---------------- checker + statistics ---------------- */
+function analyzeProgram(lines, settings){
+  const machine = (settings && settings.machine) || defaultSettings().machine;
+  const checks = Object.assign(defaultSettings().checks, (settings && settings.checks) || {});
+  const safeZ = settings && settings.safeZ != null ? Number(settings.safeZ) : 0;
+  const recs = interpret(lines, machine);
+  const findings = [];
+  const hasEnd = recs.some((r) => r.block.words.some((w) => w.letter === "M" && (w.value === 2 || w.value === 30)));
+  let lastSpindleOn = null;
+  let unitsSeen = false, distSeen = false;
+
+  recs.forEach((r, i) => {
+    const line = i + 1;
+    const w = r.block.words;
+    const setsUnits = w.some((x) => x.letter === "G" && (x.value === 20 || x.value === 21));
+    const setsDist = w.some((x) => x.letter === "G" && (x.value === 90 || x.value === 91));
+
+    if (r.motion !== null && r.hasAxis){
+      if (!unitsSeen && !setsUnits) findings.push({ line, sev: "warning", code: "no-units", msg: "Motion before G20/G21 — units are unknown" });
+      if (!distSeen && !setsDist) findings.push({ line, sev: "warning", code: "no-distance-mode", msg: "Motion before G90/G91 — absolute or incremental is unknown" });
+    }
+    if (setsUnits) unitsSeen = true;
+    if (setsDist) distSeen = true;
+
+    if ((r.motion === 1 || r.motion === 2 || r.motion === 3) && r.moved && !checks.spindle){
+      if (!r.on) findings.push({ line, sev: "error", code: "no-spindle", msg: "Cutting with the spindle off" });
+    }
+    if ((r.motion === 1 || r.motion === 2 || r.motion === 3) && r.moved && !checks.feed){
+      if (!(r.feed > 0)) findings.push({ line, sev: "error", code: "no-feed", msg: "Cutting with no feed rate set" });
+    }
+    if (r.on) lastSpindleOn = line;
+
+    const fMax = Number(machine.maxFeed) || 0;
+    if (fMax && r.feed > fMax && !checks.feed)
+      findings.push({ line, sev: "warning", code: "feed-over-max", msg: "Feed " + r.feed + " is above the limit of " + fMax });
+
+    if (r.motion === 0 && r.moved && !checks.rapidZ && safeZ && r.to.z < safeZ - 1e-9)
+      findings.push({ line, sev: "warning", code: "rapid-below-safe", msg: "Rapid ends below safe Z " + safeZ });
+    if (r.motion === 0 && r.moved && !checks.limits && r.to.z < Number(machine.minZ) - 1e-9)
+      findings.push({ line, sev: "error", code: "below-min-z", msg: "Rapid ends below the minimum Z" });
+
+    const ex = Number(machine.envelopeX) || 0, ey = Number(machine.envelopeY) || 0;
+    if (ex && Math.abs(r.to.x) > ex && !checks.limits) findings.push({ line, sev: "warning", code: "outside-envelope", msg: "X outside the machine envelope" });
+    if (ey && Math.abs(r.to.y) > ey && !checks.limits) findings.push({ line, sev: "warning", code: "outside-envelope", msg: "Y outside the machine envelope" });
+
+    for (const x of w){
+      if (x.letter === "G" && x.value >= 81 && x.value <= 89)
+        findings.push({ line, sev: "error", code: "canned-cycle", msg: "G" + x.value + " is a canned cycle this controller does not run" });
+      if (x.letter === "G" && (x.value === 2 || x.value === 3)){
+        const i2 = w.some((y) => y.letter === "I" || y.letter === "J");
+        const r2 = w.some((y) => y.letter === "R");
+        if (!i2 && !r2) findings.push({ line, sev: "error", code: "arc-no-centre", msg: "Arc with neither I/J nor R" });
+        if (i2 && r2) findings.push({ line, sev: "warning", code: "arc-mixed", msg: "Arc gives both I/J and R" });
+      }
+      if (x.letter === "M" && x.value === 6){
+        const next = recs[i + 1];
+        const pause = next && next.block.words.some((y) => y.letter === "M" && y.value === 0);
+        if (!pause) findings.push({ line, sev: "warning", code: "tool-change-no-pause", msg: "M6 with no pause for the operator" });
+      }
+      if (x.letter === "G" && x.value === 92)
+        findings.push({ line, sev: "note", code: "g92-shift", msg: "G92 shifts the coordinate system permanently" });
+    }
+  });
+
+  if (!hasEnd) findings.push({ line: recs.length, sev: "warning", code: "no-end", msg: "No M2/M30 — the program never formally ends" });
+  if (lastSpindleOn && lastSpindleOn === recs.length)
+    findings.push({ line: lastSpindleOn, sev: "warning", code: "spindle-left-on", msg: "Program ends with the spindle still on" });
+
+  findings.sort((a, b) => a.line - b.line || (a.sev === "error" ? -1 : 1));
+
+  return { recs, findings, stats: statsFrom(recs, lines, machine) };
+}
+
+function statsFrom(recs, lines, machine){
+  const rapidRate = (machine && Number(machine.rapidRate)) || 5000;
+  const st = {
+    lines: lines.length, cuts: 0, rapid: 0, plunge: 0, arcs: 0,
+    toolChanges: 0, pauses: 0, feeds: [], speeds: [],
+    minX: null, maxX: null, minY: null, maxY: null, minZ: null, maxZ: null,
+    runtime: 0
+  };
+  recs.forEach((r) => {
+    if (r.motion === 0) st.rapid += r.len;
+    if (r.motion === 2 || r.motion === 3) st.arcs += 1;
+    if (r.motion === 1 || r.motion === 2 || r.motion === 3){
+      if (r.dz < -0.001 && r.dxy < 0.001) st.plunge += Math.abs(r.dz);
+      else st.cuts += r.len;
+    }
+    if (r.block.words.some((w) => w.letter === "M" && w.value === 6)) st.toolChanges += 1;
+    if (r.block.words.some((w) => w.letter === "M" && w.value === 0)) st.pauses += 1;
+    if (r.feed > 0 && (r.motion === 1 || r.motion === 2 || r.motion === 3)) st.feeds.push(r.feed);
+    if (r.speed > 0) st.speeds.push(r.speed);
+    for (const [k, v] of [["minX", r.to.x], ["maxX", r.to.x], ["minY", r.to.y], ["maxY", r.to.y], ["minZ", r.to.z], ["maxZ", r.to.z]]){
+      if (st[k] === null || (k.startsWith("min") ? v < st[k] : v > st[k])) st[k] = v;
+    }
+    st.runtime += r.secs;
+  });
+  st.feedMin = st.feeds.length ? Math.min.apply(null, st.feeds) : 0;
+  st.feedMax = st.feeds.length ? Math.max.apply(null, st.feeds) : 0;
+  st.spindleMin = st.speeds.length ? Math.min.apply(null, st.speeds) : 0;
+  st.spindleMax = st.speeds.length ? Math.max.apply(null, st.speeds) : 0;
+  st.rapidRate = rapidRate;
+  return st;
+}
+
+/* ---------------- full program build ---------------- */
+function processGcode(rawText, settings, manual){
+  const s = Object.assign(defaultSettings(), settings || {});
+  s.startDetect = Object.assign(defaultSettings().startDetect, (settings && settings.startDetect) || {});
+  s.endDetect = Object.assign(defaultSettings().endDetect, (settings && settings.endDetect) || {});
+  s.tc = Object.assign(defaultSettings().tc, (settings && settings.tc) || {});
+  s.machine = Object.assign(defaultSettings().machine, (settings && settings.machine) || {});
+  s.checks = Object.assign(defaultSettings().checks, (settings && settings.checks) || {});
+
+  const text = rawText == null ? "" : String(rawText);
+  const originalLines = text.replace(/\r\n?/g, "\n").split("\n");
+  while (originalLines.length > 1 && originalLines[originalLines.length - 1].trim() === "") originalLines.pop();
+  if (!text.trim()){
+    return { originalLines: [], modifiedLines: [], modifiedText: "", rows: [], sections: [],
+             before: null, after: null, errors: 0, warnings: 0, notes: 0,
+             changeCount: 0, removedCount: 0, addedCount: 0 };
+  }
+
+  let items = originalLines.map((line, i) => ({ key: "l" + i, source: i, original: line, text: line, gen: false, notes: [] }));
+
+  items = applyIoBlocks(items, s);
+  items = applyToolChanges(items, s);
+  items = applyOffsets(items, s);
+  items = applyOverrides(items, s);
+  items = applyCoolant(items, s);
+  items = applyRapids(items, s);
+  items = applyManual(items, manual);
+  const cut = applyCuts(items, manual, s.machine);
+  items = cut.items;
+
+  const surviving = items.filter((it) => it.text !== null);
+  const finalRecs = interpret(surviving.map((it) => it.text), s.machine);
+  const before = analyzeProgram(originalLines, s);
+  const modifiedLines = surviving.map((it) => it.text);
+  const after = analyzeProgram(modifiedLines, s);
+
+  const sevByLine = new Map();
+  after.findings.forEach((f) => {
+    const rank = { error: 3, warning: 2, note: 1 }[f.sev] || 0;
+    const cur = sevByLine.get(f.line) || 0;
+    if (rank > cur) sevByLine.set(f.line, rank);
+  });
+
+  let counter = 0;
+  const rows = items.map((it) => {
+    const removed = it.text === null;
+    if (!removed) counter += 1;
+    const rec = !removed ? finalRecs[counter - 1] : null;
+    const rank = !removed ? (sevByLine.get(counter) || 0) : 0;
+    return {
+      key: it.key,
+      source: it.source,
+      lineNo: it.source !== null ? it.source + 1 : null,
+      newLineNo: removed ? null : counter,
+      original: it.original,
+      modified: removed ? "" : it.text,
+      removed,
+      added: !removed && it.source === null,
+      changed: !removed && (it.source === null || it.text !== it.original),
+      notes: it.notes || [],
+      hidden: Boolean(it.hiddenSection),
+      explain: removed ? "" : explain(rec),
+      severity: rank === 3 ? "error" : rank === 2 ? "warning" : rank === 1 ? "note" : null
+    };
+  });
+
+  const countBy = (sev) => after.findings.filter((f) => f.sev === sev).length;
+
+  return {
+    originalLines, modifiedLines, modifiedText: modifiedLines.join("\n"),
+    rows, sections: cut.sections,
+    before, after,
+    errors: countBy("error"), warnings: countBy("warning"), notes: countBy("note"),
+    changeCount: rows.filter((r) => r.changed || r.removed).length,
+    removedCount: rows.filter((r) => r.removed).length,
+    addedCount: rows.filter((r) => r.added).length
+  };
+}
+
+/* ---------------- dictionary ---------------- */
+const DICTIONARY = [
+  ["G0", "Rapid move — the machine travels as fast as it can. Never use it to cut."],
+  ["G1", "Linear move at the programmed feed rate. This is the cutting move."],
+  ["G2", "Clockwise arc. Needs I/J (centre) or R (radius)."],
+  ["G3", "Counter-clockwise arc. Needs I/J (centre) or R (radius)."],
+  ["G4", "Dwell — pause for a number of seconds (P)."],
+  ["G10", "Set a coordinate system offset, e.g. G10 L20 P1 Z0 after probing."],
+  ["G17", "Select the XY plane (the normal case for 3-axis work)."],
+  ["G18", "Select the XZ plane."],
+  ["G19", "Select the YZ plane."],
+  ["G20", "All numbers are inches."],
+  ["G21", "All numbers are millimetres."],
+  ["G28", "Go to the machine home position."],
+  ["G28.1", "Set the machine home position to the current location."],
+  ["G38.2", "Probe move — stops when the probe touches, used for touch plates."],
+  ["G53", "Move in machine coordinates, ignoring work offsets. Use with care."],
+  ["G54", "Select work offset 1 (G55–G59 select 2–6)."],
+  ["G80", "Cancel a canned cycle."],
+  ["G81–G89", "Canned drilling cycles. FluidNC does not support them — expand to G0/G1."],
+  ["G90", "Absolute distance mode — every number is a position."],
+  ["G91", "Incremental distance mode — every number is a distance from here."],
+  ["G90.1", "Arc centres given in absolute coordinates."],
+  ["G92", "Shift the current coordinate system. Easy to leave behind by accident."],
+  ["G92.1", "Cancel any G92 shift."],
+  ["G94", "Feed rate is per minute."],
+  ["M0", "Programmed stop — the machine waits for cycle start."],
+  ["M2", "End of program, spindle off, everything reset."],
+  ["M3", "Spindle on, clockwise, at S speed."],
+  ["M4", "Spindle on, counter-clockwise, at S speed."],
+  ["M5", "Spindle stop."],
+  ["M6", "Tool change — on most hobby machines this needs a manual pause after it."],
+  ["M7", "Mist coolant on."],
+  ["M8", "Flood coolant on."],
+  ["M9", "Coolant off."],
+  ["M30", "End of program and rewind."],
+  ["M84", "Disable the stepper motors."],
+  ["F", "Feed rate — how fast the machine moves while cutting."],
+  ["S", "Spindle speed — how fast the cutter turns."],
+  ["T", "Tool number, selected before an M6."]
+];
+</script>
+
+<script id="ui">
+/* =========================================================================
+   UI — everything that touches the DOM.
+   ========================================================================= */
+(function(){
+  "use strict";
+  var LS = { settings: "gg.settings.v1", profiles: "gg.profiles.v1", jobs: "gg.jobs.v1" };
+  var MAX_JOBS = 12;
+
+  var state = {
+    text: "", fileName: "", originalName: "",
+    settings: loadJSON(LS.settings) || defaultSettings(),
+    manual: emptyManual(),
+    sel: new Set(), anchorKey: null, drag: false,
+    filter: "all", query: "", explain: true, tab: "stats",
+    dictQ: "",
+    hist: [], future: []
+  };
+  var result = null;
+  var flat = [];
+
+  function emptyManual(){
+    return { edits: {}, inserts: [], moves: [], cuts: { order: [], hidden: {}, deleted: {}, inserts: [], collapsed: {} } };
+  }
+  function loadJSON(k){
+    try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e){ return null; }
+  }
+  function saveJSON(k, v){
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+    catch (e){ toast("Browser storage is full — that change was not saved."); return false; }
+  }
+  function $(id){ return document.getElementById(id); }
+  function esc(s){
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function toast(msg){
+    var t = document.createElement("div");
+    t.className = "toast"; t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(function(){ t.style.transition = "opacity .3s"; t.style.opacity = "0"; }, 1900);
+    setTimeout(function(){ t.remove(); }, 2300);
+  }
+  function fmtDur(sec){
+    sec = Math.max(0, Math.round(sec || 0));
+    if (!sec) return "0s";
+    var m = Math.floor(sec / 60), s = sec % 60;
+    if (!m) return s + "s";
+    var h = Math.floor(m / 60);
+    if (h) return h + "h " + (m % 60) + "m";
+    return m + "m " + (s < 10 ? "0" + s : s) + "s";
+  }
+  function mm(v){ return (Math.round((v || 0) * 10) / 10).toLocaleString() + " mm"; }
+
+  /* ---------- compute ---------- */
+  function compute(){
+    result = processGcode(state.text, state.settings, state.manual);
+    buildFlat();
+  }
+  function buildFlat(){
+    var out = [];
+    if (!result || !result.sections) { flat = []; return; }
+    var collapsed = state.manual.cuts.collapsed || {};
+    var byKey = new Map(result.rows.map(function(r){ return [r.key, r]; }));
+    result.sections.forEach(function(sec){
+      var rows = sec.keys.map(function(k){ return byKey.get(k); }).filter(Boolean);
+      var changed = rows.some(function(r){ return r.changed || r.removed; });
+      var isCollapsed = Boolean(collapsed[sec.id]);
+      var visibleRows = rows;
+      if (state.filter === "changed") visibleRows = rows.filter(function(r){ return r.changed || r.removed; });
+      if (state.query){
+        var q = state.query.toLowerCase();
+        visibleRows = visibleRows.filter(function(r){
+          return (r.original || "").toLowerCase().indexOf(q) >= 0 || (r.modified || "").toLowerCase().indexOf(q) >= 0;
+        });
+      }
+      var showBand = state.filter === "all" && !state.query;
+      if (state.filter === "changed" && !changed) return;
+      if (state.query && !visibleRows.length) return;
+      if (showBand) out.push({ kind: "band", sec: sec, collapsed: isCollapsed });
+      if (!(showBand && isCollapsed)) visibleRows.forEach(function(r){ out.push({ kind: "row", row: r, sec: sec }); });
+    });
+    flat = out;
+  }
+
+  /* ---------- header ---------- */
+  function renderHeader(){
+    var r = result || { errors: 0, warnings: 0, notes: 0 };
+    var b = [];
+    if (!state.text) b.push('<span class="pill">no file</span>');
+    else {
+      b.push('<span class="pill ' + (r.errors ? "bad" : "ok") + '">' + r.errors + " error" + (r.errors === 1 ? "" : "s") + "</span>");
+      b.push('<span class="pill ' + (r.warnings ? "warn" : "") + '">' + r.warnings + " warning" + (r.warnings === 1 ? "" : "s") + "</span>");
+      if (r.notes) b.push('<span class="pill">' + r.notes + " note" + (r.notes === 1 ? "" : "s") + "</span>");
+    }
+    $("badges").innerHTML = b.join("");
+    var f = $("fname");
+    if (document.activeElement !== f) f.value = state.fileName || "";
+  }
+
+  /* ---------- left panel ---------- */
+  function sw(path, on, label){
+    return '<div class="row"><span>' + esc(label) + "</span>" +
+      '<button class="sw" role="switch" data-sw="' + path + '" aria-checked="' + (on ? "true" : "false") + '" aria-label="' + esc(label) + '"></button></div>';
+  }
+  function num(label, path, val, step){
+    return '<div class="row"><span>' + esc(label) + "</span>" +
+      '<input type="number" step="' + (step || 1) + '" data-num="' + path + '" value="' + esc(val) + '"></div>';
+  }
+  function sels(label, path, val, opts){
+    return '<div class="row"><span>' + esc(label) + "</span><select data-sel=\"" + path + '">' +
+      opts.map(function(o){
+        var v = Array.isArray(o) ? o[0] : o, t = Array.isArray(o) ? o[1] : o;
+        return '<option value="' + esc(v) + '"' + (String(val) === String(v) ? " selected" : "") + ">" + esc(t) + "</option>";
+      }).join("") + "</select></div>";
+  }
+  function card(key, title, on, body, togglePath){
+    var closed = state.manual.cuts.collapsed["panel:" + key];
+    return '<div class="card' + (closed ? " closed" : "") + '" data-card="' + key + '">' +
+      '<div class="head">' +
+        '<div class="t" data-fold="' + key + '">' + (closed ? "▸" : "▾") + " " + esc(title) + "</div>" +
+        (togglePath ? '<button class="sw" role="switch" data-sw="' + togglePath + '" aria-checked="' + (on ? "true" : "false") + '" aria-label="' + esc(title) + '"></button>' : "") +
+      "</div>" +
+      '<div class="body">' + body + "</div></div>";
+  }
+
+  function renderLeft(){
+    var s = state.settings;
+    var html = "";
+    html += '<div class="card"><div class="head"><div class="t">Processing</div>' +
+      '<button class="btn sm" id="saveProfile">Save profile</button></div>' +
+      '<div class="body"><div class="note">Each box is one step. Switches rewrite the file immediately — the original on the left never changes.</div></div></div>';
+
+    html += card("rapid", "Rapid moves", s.rapidify,
+      sw("rapidify", s.rapidify, "Enabled") +
+      num("Safe Z (mm)", "safeZ", s.safeZ, 0.5) +
+      num("Minimum length", "rapidMinLen", s.rapidMinLen, 1) +
+      '<button class="btn sm" id="detectZ" style="align-self:flex-start">Auto-detect safe Z</button>' +
+      '<div class="note">Moves that stay at or above safe Z become G0; anything that drops below is forced back to G1.</div>',
+      "rapidify");
+
+    html += card("io", "Start &amp; stop blocks", s.ioEnabled,
+      sels("Start", "startMode", s.startMode, [["replace", "Replace"], ["add", "Add in front"], ["keep", "Keep original"]]) +
+      '<textarea class="code" data-txt="startupCode">' + esc(s.startupCode) + "</textarea>" +
+      sels("Detect start", "startDetect.mode", s.startDetect.mode, [["auto", "Automatic"], ["marker", "By marker"], ["count", "By line count"]]) +
+      (s.startDetect.mode === "marker"
+        ? '<div class="row"><span>Marker</span><input type="text" data-txt-in="startDetect.marker" value="' + esc(s.startDetect.marker) + '"></div>'
+        : s.startDetect.mode === "count"
+          ? num("Lines", "startDetect.count", s.startDetect.count, 1)
+          : "") +
+      sels("End", "endMode", s.endMode, [["replace", "Replace"], ["add", "Add at end"], ["keep", "Keep original"]]) +
+      '<textarea class="code" data-txt="shutdownCode">' + esc(s.shutdownCode) + "</textarea>" +
+      sels("Detect end", "endDetect.mode", s.endDetect.mode, [["auto", "Automatic"], ["marker", "By marker"], ["count", "By line count"]]) +
+      (s.endDetect.mode === "marker"
+        ? '<div class="row"><span>Marker</span><input type="text" data-txt-in="endDetect.marker" value="' + esc(s.endDetect.marker) + '"></div>'
+        : s.endDetect.mode === "count"
+          ? num("Lines", "endDetect.count", s.endDetect.count, 1)
+          : ""),
+      "ioEnabled");
+
+    html += card("over", "Feed &amp; speed", s.overrideEnabled,
+      num("Feed %", "feedFactor", s.feedFactor, 5) +
+      num("Spindle %", "spindleFactor", s.spindleFactor, 5) +
+      num("Cap feed at", "maxFeed", s.maxFeed, 100) +
+      '<div class="note">100 % leaves every feed exactly as the CAM wrote it.</div>',
+      "overrideEnabled");
+
+    html += card("cool", "Coolant", s.coolantEnabled,
+      sels("Mode", "coolantMode", s.coolantMode, [["off", "Force off (M9)"], ["mist", "Force mist (M7)"], ["flood", "Force flood (M8)"], ["remove", "Remove commands"], ["keep", "Leave alone"]]),
+      "coolantEnabled");
+
+    html += card("off", "Coordinate offset", s.offsetsEnabled,
+      num("Shift X", "offsetX", s.offsetX, 1) +
+      num("Shift Y", "offsetY", s.offsetY, 1) +
+      num("Shift Z", "offsetZ", s.offsetZ, 1) +
+      '<div class="note">Skipped on G53 moves and on incremental blocks.</div>',
+      "offsetsEnabled");
+
+    html += card("tc", "Manual tool change", s.toolChangeEnabled,
+      num("Change X", "tc.x", s.tc.x, 1) +
+      num("Change Y", "tc.y", s.tc.y, 1) +
+      num("Clearance Z", "tc.clearanceZ", s.tc.clearanceZ, 1) +
+      sw("tc.restoreSpindle", s.tc.restoreSpindle, "Restart spindle after") +
+      '<div class="note">Every M6 becomes: retract, travel to the change position, spindle off, pause for the operator.</div>',
+      "toolChangeEnabled");
+
+    html += card("mach", "Machine limits", true,
+      num("Rapid rate (mm/min)", "machine.rapidRate", s.machine.rapidRate, 100) +
+      num("Envelope X", "machine.envelopeX", s.machine.envelopeX, 10) +
+      num("Envelope Y", "machine.envelopeY", s.machine.envelopeY, 10) +
+      num("Minimum Z", "machine.minZ", s.machine.minZ, 1) +
+      num("Max feed", "machine.maxFeed", s.machine.maxFeed, 100) +
+      '<div class="note">Used for the time estimate and for the envelope checks.</div>');
+
+    html += card("chk", "Checker rules", true,
+      sw("checks.spindle", s.checks.spindle, "Ignore spindle state") +
+      sw("checks.feed", s.checks.feed, "Ignore missing feed") +
+      sw("checks.rapidZ", s.checks.rapidZ, "Ignore rapids below safe Z") +
+      sw("checks.limits", s.checks.limits, "Ignore machine limits") +
+      '<div class="note">For machines with no spindle control, turn "Ignore spindle state" on and the header reads zero errors.</div>');
+    $("left").innerHTML = html;
+  }
+
+  /* ---------- compare ---------- */
+  var COLS = { explain: "54px minmax(0,1fr) minmax(0,1fr) 250px", plain: "54px minmax(0,1fr) minmax(0,1fr)" };
+  var BAND = [
+    "background:rgba(245,166,35,.13);border-color:rgba(245,166,35,.35);color:#f5a623",
+    "background:rgba(56,180,139,.12);border-color:rgba(56,180,139,.32);color:#38b48b",
+    "background:rgba(74,163,224,.12);border-color:rgba(74,163,224,.32);color:#4aa3e0",
+    "background:rgba(224,87,79,.12);border-color:rgba(224,87,79,.30);color:#e0574f",
+    "background:rgba(160,124,232,.12);border-color:rgba(160,124,232,.32);color:#a07ce8"
+  ];
+  var STRIP = ["#f5a623", "#38b48b", "#4aa3e0", "#e0574f", "#a07ce8"];
+
+  function renderHead(){
+    $("cmpHead").style.gridTemplateColumns = state.explain ? COLS.explain : COLS.plain;
+    $("cmpHead").innerHTML = "<div>Line</div><div>Original</div><div>Processed</div>" +
+      (state.explain ? "<div>What it does</div>" : "");
+  }
+
+  function renderRows(){
+    var scroller = $("scroller");
+    var cols = state.explain ? COLS.explain : COLS.plain;
+    $("empty").style.display = flat.length ? "none" : "grid";
+    if (!flat.length){
+      $("spacer").style.height = "100%";
+      $("spacer").innerHTML = "";
+      return;
+    }
+    $("spacer").style.height = (flat.length * 20) + "px";
+
+    var top = scroller.scrollTop, h = scroller.clientHeight;
+    var start = Math.max(0, Math.floor(top / 20) - 10);
+    var end = Math.min(flat.length, Math.ceil((top + h) / 20) + 10);
+    var html = "";
+
+    for (var i = start; i < end; i++){
+      var e = flat[i], y = i * 20;
+      if (e.kind === "band"){
+        var c = BAND[e.sec.colorIndex % BAND.length];
+        html += '<div class="band" style="top:' + y + "px;" + c + '">' +
+          '<button data-band-fold="' + e.sec.id + '" title="Collapse">' + (e.collapsed ? "▸" : "▾") + "</button>" +
+          '<span class="bt">' + esc(e.sec.title) + "</span>" +
+          (e.sec.seconds > 0 ? '<span class="bs">≈ ' + fmtDur(e.sec.seconds) + "</span>" : "") +
+          '<span class="bs">' + e.sec.keys.length + " lines</span>" +
+          (e.sec.hidden ? '<span class="bs">hidden</span>' : "") +
+          '<button data-band-act="up:' + e.sec.id + '" title="Move up">↑</button>' +
+          '<button data-band-act="down:' + e.sec.id + '" title="Move down">↓</button>' +
+          '<button data-band-act="hide:' + e.sec.id + '" title="' + (e.sec.hidden ? "Show" : "Hide") + '">' + (e.sec.hidden ? "◉" : "◌") + "</button>" +
+          '<button data-band-act="del:' + e.sec.id + '" title="Delete section">✕</button>' +
+          "</div>";
+        continue;
+      }
+      var r = e.row;
+      var sel = state.sel.has(r.key);
+      var strip = e.sec.colorIndex != null ? STRIP[e.sec.colorIndex % STRIP.length] : "#6d7686";
+      var cls = r.added ? "add" : r.changed ? "chg" : r.removed ? "del" : "o";
+      html += '<div class="vrow' + (sel ? " sel" : "") + '" data-key="' + esc(r.key) + '" style="top:' + y + "px;grid-template-columns:" + cols + ';' + (r.hidden ? "opacity:.45;" : "") + '">' +
+        '<div class="cell num"><span class="strip" style="background:' + strip + '"></span>' +
+          (r.severity ? '<span class="dot" style="background:' + (r.severity === "error" ? "#e0574f" : r.severity === "warning" ? "#e8a33d" : "#98a1b0") + '"></span>' : "") +
+          (r.lineNo || "") + "</div>" +
+        '<div class="cell ' + (r.removed ? "del" : "o") + '">' + esc(r.original) + "</div>" +
+        '<div class="cell ' + cls + '">' + (r.removed ? "— removed —" : esc(r.modified)) + "</div>" +
+        (state.explain ? '<div class="cell" style="color:#98a1b0;font-size:11px;font-family:var(--sans)">' + esc(r.explain) + "</div>" : "") +
+        "</div>";
+    }
+    $("spacer").innerHTML = html;
+  }
+
+  function renderCounts(){
+    var r = result || { changeCount: 0, addedCount: 0, removedCount: 0, rows: [] };
+    $("counts").innerHTML =
+      '<span><span style="color:#e8a33d">' + r.changeCount + "</span> changed</span>" +
+      '<span><span style="color:#38b48b">' + r.addedCount + "</span> added</span>" +
+      '<span><span style="color:#e0574f">' + r.removedCount + "</span> removed</span>" +
+      '<span style="color:#6d7686">' + r.rows.length + " rows</span>";
+    $("undo").disabled = !state.hist.length;
+    $("redo").disabled = !state.future.length;
+    var manualCount = Object.keys(state.manual.edits).length + state.manual.inserts.length + state.manual.moves.length +
+      Object.keys(state.manual.cuts.hidden).length + Object.keys(state.manual.cuts.deleted).length + state.manual.cuts.inserts.length;
+    var btn = $("reset");
+    btn.hidden = manualCount === 0;
+    btn.textContent = "Reset " + manualCount + " manual edit" + (manualCount === 1 ? "" : "s");
+    $("explain").setAttribute("aria-pressed", state.explain ? "true" : "false");
+  }
+
+  /* ---------- detail ---------- */
+  function renderDetail(){
+    var d = $("detail");
+    var rows = result ? result.rows : [];
+    var sel = rows.filter(function(r){ return state.sel.has(r.key); });
+    if (!sel.length){
+      d.innerHTML = '<div class="note">' + (state.text
+        ? "Click a line to rewrite it. Drag down the list to select a range, then delete, shift or revert it."
+        : "Open a file to begin. Everything runs in this browser — nothing is uploaded.") + "</div>";
+      $("detail").style.minHeight = "0";
+      return;
+    }
+    if (sel.length > 1){
+      d.innerHTML = '<div class="dh"><b style="font-size:11.5px">' + sel.length + " lines selected</b>" +
+        '<span class="k">' + sel.filter(function(r){ return r.changed || r.removed; }).length + " already changed</span>" +
+        '<div style="margin-left:auto;display:flex;gap:4px">' +
+        '<button class="btn sm" data-act="up">Shift up</button>' +
+        '<button class="btn sm" data-act="down">Shift down</button>' +
+        '<button class="btn sm" data-act="revert">Revert</button>' +
+        '<button class="btn sm" data-act="delete">Delete</button>' +
+        '<button class="btn sm" data-act="clear">Clear</button></div></div>';
+      return;
+    }
+    var r = sel[0];
+    d.innerHTML = '<div class="dh">' +
+      '<span class="k">line ' + (r.lineNo != null ? r.lineNo : "—") + (r.newLineNo ? " → " + r.newLineNo : "") + "</span>" +
+      '<b style="font-size:11px">' + (r.removed ? "removed" : r.added ? "added" : r.changed ? "changed" : "unchanged") + "</b>" +
+      '<span class="k" style="margin-left:auto">' + esc(r.original) + "</span></div>" +
+      '<div class="gh"><textarea id="editbox" spellcheck="false">' + esc(r.removed ? (r.original || "") : r.modified) + "</textarea>" +
+      '<div class="acts">' +
+        '<button class="btn sm" data-act="apply">Apply</button>' +
+        '<button class="btn sm" data-act="insert">Insert after</button>' +
+        '<button class="btn sm" data-act="del-one">Delete</button>' +
+        '<button class="btn sm" data-act="revert-one">Revert</button>' +
+      "</div></div>" +
+      (r.notes.length ? '<div class="notes">' + esc(r.notes.join(" · ")) + "</div>" : "");
+    var box = $("editbox");
+    if (box){ box.style.height = "auto"; }
+  }
+
+  /* ---------- right pane ---------- */
+  function renderPane(){
+    var p = $("pane");
+    if (state.tab === "stats") p.innerHTML = statsHTML();
+    else if (state.tab === "dict") p.innerHTML = dictHTML();
+    else p.innerHTML = jobsHTML();
+  }
+
+  function metricRow(label, a, b, unit, invert){
+    var fmtv = function(v){ return typeof v === "number" ? (Math.round(v * 10) / 10).toLocaleString() + (unit || "") : (v || "—"); };
+    var cls = "n";
+    if (typeof a === "number" && typeof b === "number" && a !== b){
+      var worse = invert ? b < a : b > a;
+      cls += " " + (worse ? "up" : "down");
+    }
+    return "<tr><td>" + label + '</td><td class="n">' + fmtv(a) + '</td><td class="' + cls + '">' + fmtv(b) + "</td></tr>";
+  }
+
+  function statsHTML(){
+    if (!result || !result.before){
+      return '<div class="note">No file loaded. Statistics and findings appear here once a file is open.</div>';
+    }
+    var b = result.before.stats, a = result.after.stats;
+    var h = "";
+    h += '<div style="display:flex;gap:6px;margin-bottom:8px">' +
+      '<span class="pill ' + (result.errors ? "bad" : "ok") + '">' + result.errors + " errors</span>" +
+      '<span class="pill ' + (result.warnings ? "warn" : "") + '">' + result.warnings + " warnings</span>" +
+      '<span class="pill">' + result.notes + " notes</span></div>";
+    h += "<table class='metrics'><tr><th>Metric</th><th style='text-align:right'>Before</th><th style='text-align:right'>After</th></tr>" +
+      metricRow("Lines", b.lines, a.lines, "") +
+      metricRow("Runtime", fmtDur(b.runtime), fmtDur(a.runtime), "", true) +
+      "<tr><td>Cut distance</td><td class='n'>" + mm(b.cuts) + "</td><td class='n'>" + mm(a.cuts) + "</td></tr>" +
+      "<tr><td>Rapid distance</td><td class='n'>" + mm(b.rapid) + "</td><td class='n'>" + mm(a.rapid) + "</td></tr>" +
+      "<tr><td>Plunge distance</td><td class='n'>" + mm(b.plunge) + "</td><td class='n'>" + mm(a.plunge) + "</td></tr>" +
+      metricRow("Arcs", b.arcs, a.arcs, "") +
+      metricRow("Tool changes", b.toolChanges, a.toolChanges, "") +
+      metricRow("Pauses", b.pauses, a.pauses, "") +
+      "<tr><td>Feed range</td><td class='n'>" + b.feedMin + "–" + b.feedMax + "</td><td class='n'>" + a.feedMin + "–" + a.feedMax + "</td></tr>" +
+      "<tr><td>Spindle range</td><td class='n'>" + b.spindleMin + "–" + b.spindleMax + "</td><td class='n'>" + a.spindleMin + "–" + a.spindleMax + "</td></tr>" +
+      "<tr><td>X extent</td><td class='n'>" + mm((b.maxX || 0) - (b.minX || 0)) + "</td><td class='n'>" + mm((a.maxX || 0) - (a.minX || 0)) + "</td></tr>" +
+      "<tr><td>Y extent</td><td class='n'>" + mm((b.maxY || 0) - (b.minY || 0)) + "</td><td class='n'>" + mm((a.maxY || 0) - (a.minY || 0)) + "</td></tr>" +
+      "<tr><td>Z range</td><td class='n'>" + (b.minZ == null ? "—" : (Math.round(b.minZ * 10) / 10) + " → " + (Math.round(b.maxZ * 10) / 10)) + "</td><td class='n'>" + (a.minZ == null ? "—" : (Math.round(a.minZ * 10) / 10) + " → " + (Math.round(a.maxZ * 10) / 10)) + "</td></tr>" +
+      "</table>";
+    h += '<div class="note" style="margin-top:6px">Times are estimated from distance ÷ feed and distance ÷ rapid rate.</div>';
+
+    h += '<div style="margin:12px 0 6px;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim2)">Findings in the processed file</div>';
+    if (!result.after.findings.length) h += '<div class="note">No findings — the processed file passes every enabled check.</div>';
+    else h += result.after.findings.map(function(f){
+      var col = f.sev === "error" ? "#e0574f" : f.sev === "warning" ? "#e8a33d" : "#98a1b0";
+      return '<div class="finding" data-jump="' + f.line + '"><span class="ln">' + f.line + '</span>' +
+        '<span class="sev" style="background:' + col + '"></span><span><b style="font-weight:600">' + esc(f.msg) +
+        '</b><br><span style="color:#6d7686;font-size:10px;font-family:var(--mono)">' + esc(f.code) + "</span></span></div>";
+    }).join("");
+    return h;
+  }
+
+  function dictHTML(){
+    var q = state.dictQ.toLowerCase();
+    var rows = DICTIONARY.filter(function(d){
+      return !q || d[0].toLowerCase().indexOf(q) >= 0 || d[1].toLowerCase().indexOf(q) >= 0;
+    });
+    return '<div class="search" style="width:100%;margin-bottom:7px"><span style="color:var(--dim2)">⌕</span>' +
+      '<input id="dictq" style="flex:1;width:auto" placeholder="Search commands…" value="' + esc(state.dictQ) + '"></div>' +
+      (rows.length ? rows.map(function(d){
+        return '<div class="dictrow"><b>' + esc(d[0]) + "</b><span>" + esc(d[1]) + "</span></div>";
+      }).join("") : '<div class="note">Nothing matches that search.</div>');
+  }
+
+  function getJobs(){ return loadJSON(LS.jobs) || []; }
+
+  function jobsHTML(){
+    var jobs = getJobs();
+    var h = '<div class="note" style="margin-bottom:7px">Saved jobs live in this browser only — on this machine. Files are never uploaded.</div>';
+    if (!jobs.length) return h + '<div class="note">No saved jobs yet. Use Save job in the header.</div>';
+    h += jobs.map(function(j, i){
+      return '<div class="job"><div class="jt"><b>' + esc(j.fileName) + "</b><span style='color:#6d7686;font-size:10px'>" + esc(j.date) + "</span></div>" +
+        '<div class="jm">' + j.lines + " lines · " + fmtDur(j.runtime) + " · " + j.errors + " err · " + j.warnings + " warn</div>" +
+        '<div class="ja"><button class="btn sm" data-job="load:' + i + '">Load</button>' +
+        '<button class="btn sm" data-job="dl:' + i + '">Download</button>' +
+        '<button class="btn sm" data-job="del:' + i + '">Delete</button></div></div>';
+    }).join("");
+    return h;
+  }
+
+  /* ---------- render ---------- */
+  function render(){
+    renderHeader();
+    var ae = document.activeElement;
+    if (!(ae && $("left").contains(ae))) renderLeft();
+    renderHead();
+    renderRows();
+    renderCounts();
+    renderDetail();
+    if (!(ae && $("pane").contains(ae))) renderPane();
+  }
+  function recompute(){
+    compute();
+    render();
+    saveJSON(LS.settings, state.settings);
+  }
+  function softRender(){
+    renderHead();
+    renderRows();
+    renderCounts();
+    renderHeader();
+  }
+
+  /* ---------- history ---------- */
+  function snapshot(){
+    return JSON.stringify({ edits: state.manual.edits, inserts: state.manual.inserts, moves: state.manual.moves, cuts: state.manual.cuts });
+  }
+  function pushHistory(){
+    state.hist.push(snapshot());
+    if (state.hist.length > 80) state.hist.shift();
+    state.future.length = 0;
+  }
+  function restore(json){
+    var o = JSON.parse(json);
+    state.manual = { edits: o.edits || {}, inserts: o.inserts || [], moves: o.moves || [], cuts: o.cuts || { order: [], hidden: {}, deleted: {}, inserts: [], collapsed: {} } };
+  }
+  function undo(){
+    if (!state.hist.length) return;
+    state.future.push(snapshot());
+    restore(state.hist.pop());
+    state.sel.clear();
+    recompute();
+  }
+  function redo(){
+    if (!state.future.length) return;
+    state.hist.push(snapshot());
+    restore(state.future.pop());
+    state.sel.clear();
+    recompute();
+  }
+
+  /* ---------- mutations ---------- */
+  function selectedRows(){ return (result ? result.rows : []).filter(function(r){ return state.sel.has(r.key); }); }
+
+  function setEdit(key, text){
+    pushHistory();
+    state.manual.edits[key] = text;
+    recompute();
+  }
+  function deleteSelection(){
+    var rows = selectedRows();
+    if (!rows.length) return;
+    pushHistory();
+    rows.forEach(function(r){ state.manual.edits[r.key] = null; });
+    state.sel.clear();
+    recompute();
+  }
+  function revertSelection(){
+    var rows = selectedRows();
+    if (!rows.length) return;
+    pushHistory();
+    rows.forEach(function(r){ delete state.manual.edits[r.key]; });
+    state.manual.moves = state.manual.moves.filter(function(mv){ return rows.every(function(r){ return r.key !== mv.key; }); });
+    state.sel.clear();
+    recompute();
+  }
+  function shiftSelection(dir){
+    var rows = selectedRows();
+    if (!rows.length) return;
+    pushHistory();
+    rows.forEach(function(r){ state.manual.moves.push({ key: r.key, dir: dir }); });
+    recompute();
+  }
+
+  /* ---------- files ---------- */
+  function readFile(file){
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      state.text = String(reader.result || "");
+      state.originalName = file.name;
+      state.fileName = file.name.replace(/\.(nc|gcode|tap|ngc|gc|txt)$/i, "") + "_processed." + (file.name.split(".").pop() || "nc");
+      state.manual = emptyManual();
+      state.sel.clear();
+      state.hist.length = 0; state.future.length = 0;
+      recompute();
+      $("scroller").scrollTop = 0;
+      toast(file.name + " loaded — " + (result.originalLines.length) + " lines");
+    };
+    reader.readAsText(file);
+  }
+  function download(){
+    if (!result || !result.modifiedText) { toast("Load a file first."); return; }
+    var blob = new Blob([result.modifiedText], { type: "text/plain" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = state.fileName || "processed.nc";
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+  }
+  function saveJob(){
+    if (!result || !result.modifiedText){ toast("Load a file first."); return; }
+    var jobs = getJobs();
+    var job = {
+      fileName: state.fileName, date: new Date().toLocaleString(), text: result.modifiedText,
+      lines: result.modifiedLines.length, runtime: result.after.stats.runtime,
+      errors: result.errors, warnings: result.warnings
+    };
+    jobs.unshift(job);
+    while (jobs.length > MAX_JOBS) jobs.pop();
+    if (saveJSON(LS.jobs, jobs)) toast("Job saved in this browser");
+    renderPane();
+  }
+
+  /* ---------- profiles ---------- */
+  function getProfiles(){ return loadJSON(LS.profiles) || []; }
+  function renderProfiles(){
+    var list = getProfiles();
+    $("profiles").innerHTML = '<option value="">— profiles —</option>' +
+      list.map(function(p, i){ return '<option value="' + i + '">' + esc(p.name) + "</option>"; }).join("");
+  }
+
+  /* ---------- events ---------- */
+  function bind(){
+    $("btnOpen").onclick = function(){ $("file").click(); };
+    $("file").onchange = function(e){ readFile(e.target.files[0]); e.target.value = ""; };
+    $("btnDownload").onclick = download;
+    $("btnSave").onclick = saveJob;
+    $("fname").oninput = function(e){ state.fileName = e.target.value; };
+    $("undo").onclick = undo;
+    $("redo").onclick = redo;
+    $("explain").onclick = function(){ state.explain = !state.explain; softRender(); };
+    $("reset").onclick = function(){
+      if (!confirm("Throw away every manual edit, inserted and moved line?")) return;
+      pushHistory(); state.manual = emptyManual(); state.sel.clear(); recompute();
+    };
+
+    $("filters").addEventListener("click", function(e){
+      var b = e.target.closest("button[data-f]");
+      if (!b) return;
+      state.filter = b.dataset.f;
+      Array.prototype.forEach.call(this.querySelectorAll("button"), function(x){
+        x.setAttribute("aria-pressed", x.dataset.f === state.filter ? "true" : "false");
+      });
+      compute(); softRender();
+    });
+
+    $("q").addEventListener("input", function(e){
+      state.query = e.target.value.trim();
+      compute(); softRender();
+    });
+
+    $("tabs").addEventListener("click", function(e){
+      var b = e.target.closest("button[data-tab]");
+      if (!b) return;
+      state.tab = b.dataset.tab;
+      Array.prototype.forEach.call(this.querySelectorAll("button"), function(x){
+        x.setAttribute("aria-selected", x.dataset.tab === state.tab ? "true" : "false");
+      });
+      renderPane();
+    });
+
+    $("scroller").addEventListener("scroll", function(){
+      if (flat.length) renderRows();
+    });
+
+    /* left panel */
+    $("left").addEventListener("click", function(e){
+      var swEl = e.target.closest("[data-sw]");
+      if (swEl){
+        var path = swEl.dataset.sw;
+        var cur = getPath(state.settings, path);
+        pushHistory();
+        setPath(state.settings, path, !cur);
+        swEl.setAttribute("aria-checked", cur ? "false" : "true");
+        var cardEl = swEl.closest(".card");
+        recompute();
+        if (cardEl && path === "ioEnabled") renderLeft();
+        return;
+      }
+      var fold = e.target.closest("[data-fold]");
+      if (fold){
+        var k = "panel:" + fold.dataset.fold;
+        var c = state.manual.cuts.collapsed;
+        c[k] = !c[k];
+        renderLeft();
+        return;
+      }
+      if (e.target.id === "detectZ"){ detectSafeZ(); return; }
+      if (e.target.id === "saveProfile"){ saveProfile(); return; }
+    });
+
+    $("left").addEventListener("change", function(e){
+      var t = e.target;
+      if (t.dataset.num){ setPath(state.settings, t.dataset.num, Number(t.value) || 0); recompute(); }
+      else if (t.dataset.sel){ setPath(state.settings, t.dataset.sel, t.value); recompute(); }
+    });
+    $("left").addEventListener("input", function(e){
+      var t = e.target;
+      if (t.dataset.txt){ setPath(state.settings, t.dataset.txt, t.value); recomputeSoon(); }
+      else if (t.dataset.txtIn){ setPath(state.settings, t.dataset.txtIn, t.value); recomputeSoon(); }
+      else if (t.dataset.num){ setPath(state.settings, t.dataset.num, Number(t.value) || 0); recomputeSoon(); }
+    });
+
+    /* compare view */
+    var scroller = $("scroller");
+    scroller.addEventListener("mousedown", function(e){
+      var act = e.target.closest("[data-band-act]");
+      if (act){
+        var parts2 = act.dataset.bandAct.split(":");
+        bandAction(parts2[0], parts2[1]);
+        return;
+      }
+      var foldb = e.target.closest("[data-band-fold]");
+      if (foldb){
+        var id = foldb.dataset.bandFold;
+        var col = state.manual.cuts.collapsed;
+        col[id] = !col[id];
+        compute(); softRender();
+        return;
+      }
+      var rowEl = e.target.closest("[data-key]");
+      if (!rowEl) return;
+      e.preventDefault();
+      var key = rowEl.dataset.key;
+      state.drag = true;
+      if (e.shiftKey && state.anchorKey){
+        selectRange(state.anchorKey, key);
+      } else {
+        state.sel.clear();
+        state.sel.add(key);
+        state.anchorKey = key;
+      }
+      softRender();
+      renderDetail();
+    });
+
+    scroller.addEventListener("mouseover", function(e){
+      if (!state.drag) return;
+      var rowEl = e.target.closest("[data-key]");
+      if (!rowEl) return;
+      var key = rowEl.dataset.key;
+      if (state.sel.has(key)) return;
+      state.sel.add(key);
+      softRender(); renderDetail();
+    });
+
+    document.addEventListener("mouseup", function(){ state.drag = false; });
+
+    $("detail").addEventListener("click", function(e){
+      var b = e.target.closest("[data-act]");
+      if (!b) return;
+      var act = b.dataset.act;
+      if (act === "delete") return deleteSelection();
+      if (act === "revert") return revertSelection();
+      if (act === "up") return shiftSelection(-1);
+      if (act === "down") return shiftSelection(1);
+      if (act === "clear"){ state.sel.clear(); softRender(); renderDetail(); return; }
+      var rows = selectedRows();
+      if (!rows.length) return;
+      var r = rows[0];
+      if (act === "apply"){
+        var box = $("editbox");
+        var val = box ? box.value : "";
+        setEdit(r.key, val);
+      } else if (act === "del-one"){
+        setEdit(r.key, null);
+        state.sel.delete(r.key);
+      } else if (act === "revert-one"){
+        pushHistory();
+        delete state.manual.edits[r.key];
+        state.manual.moves = state.manual.moves.filter(function(mv){ return mv.key !== r.key; });
+        recompute();
+      } else if (act === "insert"){
+        var txt = prompt("Insert a block after this line:", "M0 (pause)");
+        if (txt == null || !txt.trim()) return;
+        pushHistory();
+        state.manual.inserts.push({ id: "ins" + Date.now(), afterKey: r.key, text: txt });
+        recompute();
+      }
+    });
+
+    $("pane").addEventListener("click", function(e){
+      var f = e.target.closest("[data-jump]");
+      if (f){ jumpToLine(Number(f.dataset.jump)); return; }
+      var jb = e.target.closest("[data-job]");
+      if (jb){
+        var p = jb.dataset.job.split(":");
+        var jobs = getJobs();
+        var job = jobs[Number(p[1])];
+        if (!job) return;
+        if (p[0] === "load"){
+          state.text = job.text;
+          state.fileName = job.fileName;
+          state.manual = emptyManual();
+          state.sel.clear(); state.hist.length = 0; state.future.length = 0;
+          recompute();
+          toast("Job loaded");
+        } else if (p[0] === "dl"){
+          var blob = new Blob([job.text], { type: "text/plain" });
+          var a = document.createElement("a");
+          a.href = URL.createObjectURL(blob); a.download = job.fileName; a.click();
+          setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+        } else if (p[0] === "del"){
+          if (!confirm("Delete this saved job?")) return;
+          jobs.splice(Number(p[1]), 1);
+          saveJSON(LS.jobs, jobs);
+          renderPane();
+        }
+      }
+    });
+
+    $("pane").addEventListener("input", function(e){
+      if (e.target.id === "dictq"){
+        state.dictQ = e.target.value;
+        renderPane();
+        var n = $("dictq");
+        if (n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+      }
+    });
+
+    $("profiles").addEventListener("change", function(e){
+      var i = e.target.value;
+      if (i === "") return;
+      var p = getProfiles()[Number(i)];
+      if (!p) return;
+      pushHistory();
+      state.settings = Object.assign(defaultSettings(), p.config || {});
+      recompute();
+      toast("Profile “" + p.name + "” loaded");
+    });
+
+    /* drag & drop anywhere */
+    ["dragover", "drop"].forEach(function(ev){
+      document.addEventListener(ev, function(e){
+        e.preventDefault();
+        if (ev === "drop" && e.dataTransfer.files && e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+      });
+    });
+
+    document.addEventListener("keydown", function(e){
+      var tag = (e.target.tagName || "").toLowerCase();
+      var typing = tag === "input" || tag === "textarea" || tag === "select";
+      var mod = e.ctrlKey || e.metaKey;
+      if (mod && !typing && e.key.toLowerCase() === "z"){ e.preventDefault(); undo(); }
+      else if (mod && !typing && e.key.toLowerCase() === "y"){ e.preventDefault(); redo(); }
+      else if (mod && e.shiftKey && e.key.toLowerCase() === "z"){ e.preventDefault(); redo(); }
+      else if (!typing && (e.key === "Delete" || e.key === "Backspace") && state.sel.size){ e.preventDefault(); deleteSelection(); }
+      else if (mod && e.key.toLowerCase() === "s"){ e.preventDefault(); download(); }
+    });
+  }
+
+  var soonTimer = null;
+  function recomputeSoon(){
+    clearTimeout(soonTimer);
+    soonTimer = setTimeout(recompute, 220);
+  }
+
+  function selectRange(a, b){
+    var rows = result ? result.rows : [];
+    var ia = rows.findIndex(function(r){ return r.key === a; });
+    var ib = rows.findIndex(function(r){ return r.key === b; });
+    if (ia < 0 || ib < 0) return;
+    var lo = Math.min(ia, ib), hi = Math.max(ia, ib);
+    state.sel.clear();
+    for (var i = lo; i <= hi; i++) state.sel.add(rows[i].key);
+  }
+
+  function jumpToLine(line){
+    var idx = flat.findIndex(function(e){ return e.kind === "row" && e.row.newLineNo === line; });
+    if (idx < 0) return;
+    $("scroller").scrollTop = Math.max(0, idx * 20 - $("scroller").clientHeight / 2);
+    var key = flat[idx].row.key;
+    state.sel.clear(); state.sel.add(key);
+    softRender(); renderDetail();
+  }
+
+  function bandAction(act, id){
+    var cuts = state.manual.cuts;
+    if (act === "hide"){
+      pushHistory();
+      cuts.hidden[id] = !cuts.hidden[id];
+      recompute();
+      return;
+    }
+    if (act === "del"){
+      if (!confirm("Delete this whole section from the output?")) return;
+      pushHistory();
+      cuts.deleted[id] = true;
+      recompute();
+      return;
+    }
+    var order = cuts.order.slice();
+    var secs = result.sections.map(function(s){ return s.id; });
+    var cur = order.length ? order.slice() : secs.slice();
+    secs.forEach(function(s){ if (cur.indexOf(s) < 0) cur.push(s); });
+    var i = cur.indexOf(id);
+    if (i < 0) return;
+    var j = act === "up" ? i - 1 : i + 1;
+    if (j < 0 || j >= cur.length) return;
+    pushHistory();
+    var tmp = cur[i]; cur[i] = cur[j]; cur[j] = tmp;
+    cuts.order = cur;
+    recompute();
+  }
+
+  function detectSafeZ(){
+    var lines = result && result.originalLines.length ? result.originalLines : null;
+    if (!lines){ toast("Load a file first."); return; }
+    var recs = interpret(lines, state.settings.machine);
+    var levels = [];
+    for (var i = 1; i < recs.length; i++){
+      var r = recs[i];
+      if (r.motion === 0 && r.moved && r.dxy > 1 && Math.abs(r.dz) < 0.001) levels.push(r.from.z);
+    }
+    if (!levels.length){ toast("No free XY rapids found — set safe Z by hand."); return; }
+    var counts = {};
+    levels.forEach(function(z){ counts[z] = (counts[z] || 0) + 1; });
+    var best = null, n = 0;
+    Object.keys(counts).forEach(function(k){ if (counts[k] > n){ n = counts[k]; best = Number(k); } });
+    pushHistory();
+    state.settings.safeZ = best;
+    recompute();
+    toast("Safe Z set to " + best + " mm");
+  }
+
+  function saveProfile(){
+    var name = prompt("Name this profile (e.g. 3080 · FluidNC):", "");
+    if (!name || !name.trim()) return;
+    var list = getProfiles();
+    var existing = list.findIndex(function(p){ return p.name === name.trim(); });
+    var entry = { name: name.trim(), config: JSON.parse(JSON.stringify(state.settings)) };
+    if (existing >= 0){
+      if (!confirm("A profile with that name exists. Overwrite it?")) return;
+      list[existing] = entry;
+    } else list.push(entry);
+    if (saveJSON(LS.profiles, list)){ renderProfiles(); toast("Profile saved: " + entry.name); }
+  }
+
+  function getPath(obj, path){
+    return path.split(".").reduce(function(o, k){ return o == null ? undefined : o[k]; }, obj);
+  }
+  function setPath(obj, path, val){
+    var parts = path.split(".");
+    var o = obj;
+    for (var i = 0; i < parts.length - 1; i++){ if (o[parts[i]] == null) o[parts[i]] = {}; o = o[parts[i]]; }
+    o[parts[parts.length - 1]] = val;
+  }
+
+  /* ---------- boot ---------- */
+  var saved = loadJSON(LS.settings);
+  if (saved){
+    state.settings = Object.assign(defaultSettings(), saved);
+    state.settings.tc = Object.assign(defaultSettings().tc, saved.tc || {});
+    state.settings.machine = Object.assign(defaultSettings().machine, saved.machine || {});
+    state.settings.checks = Object.assign(defaultSettings().checks, saved.checks || {});
+  }
+  bind();
+  renderProfiles();
+  compute();
+  render();
+  window.addEventListener("resize", function(){ if (flat.length) renderRows(); });
+})();
+</script>
+</body>
+</html>
