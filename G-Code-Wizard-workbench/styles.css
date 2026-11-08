@@ -247,6 +247,22 @@ select.sel, input.inp {
   display: none;
 }
 
+#profilesPanel {
+  width: 260px;
+}
+
+#profilesPanel .row > span {
+  flex: 0 0 58px;
+}
+
+#profilesPanel .row select,
+#profilesPanel .row input[type="text"] {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  text-align: left;
+}
+
 .profile-menu-header {
   font-size: 10px;
   letter-spacing: 0.12em;
@@ -268,6 +284,36 @@ select.sel, input.inp {
 
 .profile-item input {
   accent-color: var(--amber);
+}
+
+.save-profile {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.save-profile.hidden {
+  display: none;
+}
+
+.save-profile-title {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim2);
+  margin-bottom: 6px;
+}
+
+.save-profile .row {
+  margin-bottom: 6px;
+}
+
+.save-profile-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 /* ---------- layout ---------- */
@@ -987,6 +1033,7 @@ textarea.code {
   padding: 8px 9px;
   margin-bottom: 8px;
   background: rgba(255, 255, 255, 0.01);
+  cursor: pointer;
 }
 
 .checker-item.sev-error {
@@ -1001,11 +1048,22 @@ textarea.code {
   border-color: rgba(152, 161, 176, 0.4);
 }
 
+.checker-item.active {
+  box-shadow: inset 0 0 0 1px rgba(245, 166, 35, 0.45);
+  background: rgba(245, 166, 35, 0.08);
+}
+
 .checker-row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+}
+
+.checker-actions {
+  display: inline-flex;
+  gap: 4px;
+  flex: 0 0 auto;
 }
 
 .checker-msg {
@@ -1035,6 +1093,11 @@ textarea.code {
 
 .checker-expand {
   flex: 0 0 auto;
+}
+
+.field-focus {
+  outline: 1px solid rgba(245, 166, 35, 0.75);
+  box-shadow: 0 0 0 3px rgba(245, 166, 35, 0.2);
 }
 
 .xtab {
@@ -1083,30 +1146,110 @@ textarea.code {
 }
 
 .job {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 6px 7px;
-  margin-bottom: 5px;
+  border-top: 1px solid rgba(39, 44, 54, 0.72);
+  padding: 8px 2px 9px;
+  margin: 0;
 }
 
 .job .jt {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: 12px;
+}
+
+.jname {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.jname:hover {
+  color: var(--amber);
+}
+
+.jright {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.jbadge {
+  border: 1px solid rgba(56, 180, 139, 0.45);
+  border-radius: 10px;
+  padding: 1px 5px;
+  font-size: 9px;
+  letter-spacing: 0.03em;
+  text-transform: lowercase;
+  color: #7dd5b4;
+  background: rgba(56, 180, 139, 0.12);
+}
+
+.jbadge.warn {
+  border-color: rgba(232, 163, 61, 0.5);
+  color: #efbe73;
+  background: rgba(232, 163, 61, 0.12);
+}
+
+.jicon {
+  border: 0;
+  background: transparent;
+  color: var(--dim2);
+  font-size: 12px;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.jicon:hover {
+  color: var(--bad);
 }
 
 .job .jm {
   font-family: var(--mono);
   font-size: 10px;
   color: var(--dim2);
-  margin-top: 3px;
+  margin-top: 4px;
+}
+
+.job .jm .hot {
+  color: var(--amber);
 }
 
 .job .ja {
   display: flex;
-  gap: 4px;
-  margin-top: 5px;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.jlink {
+  border: 0;
+  background: transparent;
+  color: var(--dim2);
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.jlink.active {
+  color: var(--amber);
+}
+
+.jlink:hover:not(.disabled) {
+  color: var(--ink);
+}
+
+.jlink.disabled,
+.jlink:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .toast {

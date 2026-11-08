@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+﻿﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -20,19 +20,17 @@
   <div id="badges" style="display:flex;gap:5px"></div>
   <div class="spacer"></div>
   <div class="profile-tools">
-    <select id="profiles" class="sel" title="Load a saved profile" style="width:150px"><option value="">— Profiles —</option></select>
     <div class="profile-menu-wrap">
-      <button type="button" class="btn sm" id="profileMenuBtn" aria-expanded="false">Profile settings</button>
-      <div class="profile-menu hidden" id="profileMenu" role="menu" aria-label="Profile settings menu">
-        <div class="profile-menu-header">Processing modules</div>
-        <label class="profile-item"><input type="checkbox" data-profile-module="rapid"> Rapid moves</label>
-        <label class="profile-item"><input type="checkbox" data-profile-module="io"> Start &amp; stop blocks</label>
-        <label class="profile-item"><input type="checkbox" data-profile-module="over"> Feed &amp; speed</label>
-        <label class="profile-item"><input type="checkbox" data-profile-module="cool"> Coolant</label>
-        <label class="profile-item"><input type="checkbox" data-profile-module="off"> Offsets</label>
-        <label class="profile-item"><input type="checkbox" data-profile-module="tc"> Manual tool change</label>
-        <label class="profile-item"><input type="checkbox" data-profile-module="mach"> Machine limits</label>
-        <label class="profile-item"><input type="checkbox" data-profile-module="chk"> Checker rules</label>
+      <button type="button" class="btn" id="profilesBtn" aria-expanded="false">Profiles</button>
+      <div class="profile-menu hidden" id="profilesPanel" role="menu" aria-label="Profiles menu">
+        <div class="profile-menu-header">Profiles</div>
+        <div class="row"><span>Profile</span><select id="profilesSelect" class="sel"><option value="">Create new profile</option></select></div>
+        <div class="row"><span>Name</span><input type="text" id="profilesName" class="inp" placeholder="e.g. 3080 · FluidNC"></div>
+        <div class="save-profile-actions">
+          <button class="btn sm" id="profilesLoad">Load</button>
+          <button class="btn sm pri" id="profilesSave">Save</button>
+          <button class="btn sm" id="profilesDelete">Delete</button>
+        </div>
       </div>
     </div>
   </div>
@@ -262,7 +260,7 @@ function explain(rec){
   }
   if (!parts.length) parts.push("Sets machine state");
   if (b.comments.length) parts.push("“" + b.comments.join(" ") + "”");
-  return parts.join(" â€” ");
+  return parts.join(" — ");
 }
 
 /* ---------------- section splitting ---------------- */
@@ -480,7 +478,7 @@ function applyIoBlocks(items, s){
     if (dropStart || dropEnd){
       out.push(Object.assign({}, items[i], {
         text: null,
-        notes: (items[i].notes || []).concat([dropStart ? "Removed â€” replaced by the startup block" : "Removed â€” replaced by the shutdown block"])
+        notes: (items[i].notes || []).concat([dropStart ? "Removed — replaced by the startup block" : "Removed — replaced by the shutdown block"])
       }));
     } else out.push(items[i]);
   }
@@ -514,7 +512,7 @@ function applyToolChanges(items, s){
       "M0 (Change to " + (t != null ? "T" + t : "the tool") + ", then press cycle start)"
     ];
     if (s.tc.restoreSpindle && it.rec.before.on && !spindleSoon(it.key)) lines.push("M3 S" + fmtNum(it.rec.speed));
-    out.push(Object.assign({}, it, { text: null, notes: (it.notes || []).concat(["Replaced â€” expanded into a manual tool change"]) }));
+    out.push(Object.assign({}, it, { text: null, notes: (it.notes || []).concat(["Replaced — expanded into a manual tool change"]) }));
     lines.forEach((line, i) => out.push({
       key: it.key + "-tc" + i, source: null, original: "", text: line, gen: true, notes: ["Added by the tool change sequence"]
     }));
@@ -530,10 +528,10 @@ function applyOffsets(items, s){
     if (it.text === null || it.gen || !it.rec) continue;
     if (it.rec.motion === null || !it.rec.moved) continue;
     if (it.rec.block.words.some((w) => w.letter === "G" && w.value === 53)){
-      it.notes = (it.notes || []).concat(["Offset skipped â€” machine coordinates (G53)"]); continue;
+      it.notes = (it.notes || []).concat(["Offset skipped — machine coordinates (G53)"]); continue;
     }
     if (it.rec.before.dist === "inc"){
-      it.notes = (it.notes || []).concat(["Offset skipped â€” incremental move"]); continue;
+      it.notes = (it.notes || []).concat(["Offset skipped — incremental move"]); continue;
     }
     let touched = false;
     const text = rebuild(it.rec, (w) => {
@@ -591,7 +589,7 @@ function applyCoolant(items, s){
     }
     const body = words.map((w) => w.letter + fmtNum(w.value)).join(" ");
     const cm = it.rec.block.comments.length ? " ; " + it.rec.block.comments.join(" ; ") : "";
-    if (!body.trim()){ it.text = null; it.notes = (it.notes || []).concat(["Removed â€” coolant only"]); continue; }
+    if (!body.trim()){ it.text = null; it.notes = (it.notes || []).concat(["Removed — coolant only"]); continue; }
     it.text = body + cm;
     it.notes = (it.notes || []).concat(["Coolant rewritten"]);
   }
@@ -624,13 +622,13 @@ function applyRapids(items, s){
     if (rapid){
       if (explicit === 1 || outMode !== 0){
         it.text = retag(r, 0);
-        it.notes = (it.notes || []).concat(["G1 â†’ G0 â€” travel above safe Z " + fmtNum(safeZ)]);
+        it.notes = (it.notes || []).concat(["G1 → G0 — travel above safe Z " + fmtNum(safeZ)]);
       }
       outMode = 0; continue;
     }
     if (r.motion === 1 && explicit !== 1 && outMode !== 1){
       it.text = retag(r, 1);
-      it.notes = (it.notes || []).concat(["G1 restored â€” drops below safe Z " + fmtNum(safeZ)]);
+      it.notes = (it.notes || []).concat(["G1 restored — drops below safe Z " + fmtNum(safeZ)]);
     }
     outMode = 1;
   }
@@ -736,8 +734,8 @@ function analyzeProgram(lines, settings){
     const setsDist = w.some((x) => x.letter === "G" && (x.value === 90 || x.value === 91));
 
     if (r.motion !== null && r.hasAxis){
-      if (!unitsSeen && !setsUnits) findings.push({ line, sev: "warning", code: "no-units", msg: "Motion before G20/G21 â€” units are unknown" });
-      if (!distSeen && !setsDist) findings.push({ line, sev: "warning", code: "no-distance-mode", msg: "Motion before G90/G91 â€” absolute or incremental is unknown" });
+      if (!unitsSeen && !setsUnits) findings.push({ line, sev: "warning", code: "no-units", msg: "Motion before G20/G21 — units are unknown" });
+      if (!distSeen && !setsDist) findings.push({ line, sev: "warning", code: "no-distance-mode", msg: "Motion before G90/G91 — absolute or incremental is unknown" });
     }
     if (setsUnits) unitsSeen = true;
     if (setsDist) distSeen = true;
@@ -782,7 +780,7 @@ function analyzeProgram(lines, settings){
     }
   });
 
-  if (!hasEnd) findings.push({ line: recs.length, sev: "warning", code: "no-end", msg: "No M2/M30 â€” the program never formally ends" });
+  if (!hasEnd) findings.push({ line: recs.length, sev: "warning", code: "no-end", msg: "No M2/M30 — the program never formally ends" });
   if (lastSpindleOn && lastSpindleOn === recs.length)
     findings.push({ line: lastSpindleOn, sev: "warning", code: "spindle-left-on", msg: "Program ends with the spindle still on" });
 
@@ -904,11 +902,11 @@ function processGcode(rawText, settings, manual){
 
 /* ---------------- dictionary ---------------- */
 const DICTIONARY = [
-  ["G0", "Rapid move â€” the machine travels as fast as it can. Never use it to cut."],
+  ["G0", "Rapid move — the machine travels as fast as it can. Never use it to cut."],
   ["G1", "Linear move at the programmed feed rate. This is the cutting move."],
   ["G2", "Clockwise arc. Needs I/J (centre) or R (radius)."],
   ["G3", "Counter-clockwise arc. Needs I/J (centre) or R (radius)."],
-  ["G4", "Dwell â€” pause for a number of seconds (P)."],
+  ["G4", "Dwell — pause for a number of seconds (P)."],
   ["G10", "Set a coordinate system offset, e.g. G10 L20 P1 Z0 after probing."],
   ["G17", "Select the XY plane (the normal case for 3-axis work)."],
   ["G18", "Select the XZ plane."],
@@ -917,37 +915,37 @@ const DICTIONARY = [
   ["G21", "All numbers are millimetres."],
   ["G28", "Go to the machine home position."],
   ["G28.1", "Set the machine home position to the current location."],
-  ["G38.2", "Probe move â€” stops when the probe touches, used for touch plates."],
+  ["G38.2", "Probe move — stops when the probe touches, used for touch plates."],
   ["G53", "Move in machine coordinates, ignoring work offsets. Use with care."],
-  ["G54", "Select work offset 1 (G55â€“G59 select 2â€“6)."],
+  ["G54", "Select work offset 1 (G55–G59 select 2–6)."],
   ["G80", "Cancel a canned cycle."],
-  ["G81â€“G89", "Canned drilling cycles. FluidNC does not support them â€” expand to G0/G1."],
-  ["G90", "Absolute distance mode â€” every number is a position."],
-  ["G91", "Incremental distance mode â€” every number is a distance from here."],
+  ["G81–G89", "Canned drilling cycles. FluidNC does not support them — expand to G0/G1."],
+  ["G90", "Absolute distance mode — every number is a position."],
+  ["G91", "Incremental distance mode — every number is a distance from here."],
   ["G90.1", "Arc centres given in absolute coordinates."],
   ["G92", "Shift the current coordinate system. Easy to leave behind by accident."],
   ["G92.1", "Cancel any G92 shift."],
   ["G94", "Feed rate is per minute."],
-  ["M0", "Programmed stop â€” the machine waits for cycle start."],
+  ["M0", "Programmed stop — the machine waits for cycle start."],
   ["M2", "End of program, spindle off, everything reset."],
   ["M3", "Spindle on, clockwise, at S speed."],
   ["M4", "Spindle on, counter-clockwise, at S speed."],
   ["M5", "Spindle stop."],
-  ["M6", "Tool change â€” on most hobby machines this needs a manual pause after it."],
+  ["M6", "Tool change — on most hobby machines this needs a manual pause after it."],
   ["M7", "Mist coolant on."],
   ["M8", "Flood coolant on."],
   ["M9", "Coolant off."],
   ["M30", "End of program and rewind."],
   ["M84", "Disable the stepper motors."],
-  ["F", "Feed rate â€” how fast the machine moves while cutting."],
-  ["S", "Spindle speed â€” how fast the cutter turns."],
+  ["F", "Feed rate — how fast the machine moves while cutting."],
+  ["S", "Spindle speed — how fast the cutter turns."],
   ["T", "Tool number, selected before an M6."]
 ];
 </script>
 
 <script id="ui">
 /* =========================================================================
-   UI â€” everything that touches the DOM.
+   UI — everything that touches the DOM.
    ========================================================================= */
 (function(){
   "use strict";
@@ -960,7 +958,7 @@ const DICTIONARY = [
     manual: emptyManual(),
     sel: new Set(), anchorKey: null, drag: false,
     filter: "all", query: "", explain: true, tab: "stats",
-    dictQ: "",
+    dictQ: "", activeFinding: null,
     hist: [], future: []
   };
   var result = null;
@@ -981,7 +979,7 @@ const DICTIONARY = [
   }
   function saveJSON(k, v){
     try { localStorage.setItem(k, JSON.stringify(v)); return true; }
-    catch (e){ toast("Browser storage is full â€” that change was not saved."); return false; }
+    catch (e){ toast("Browser storage is full — that change was not saved."); return false; }
   }
   function $(id){ return document.getElementById(id); }
   function esc(s){
@@ -1008,6 +1006,9 @@ const DICTIONARY = [
   /* ---------- compute ---------- */
   function compute(){
     result = processGcode(state.text, state.settings, state.manual);
+    if (!result || !result.after || !result.after.findings || state.activeFinding == null || !result.after.findings[state.activeFinding]){
+      state.activeFinding = null;
+    }
     buildFlat();
   }
   function buildFlat(){
@@ -1101,7 +1102,20 @@ const DICTIONARY = [
     var html = "";
     var modules = normalizeProfileModules(s);
     html += '<div class="card"><div class="head"><div class="t">Processing</div>' +
-      '<button class="btn sm" id="saveProfile">Save profile</button></div>' +
+      '<div class="profile-menu-wrap">' +
+        '<button type="button" class="btn sm" id="profileMenuBtn" aria-expanded="false">Processing settings</button>' +
+        '<div class="profile-menu hidden" id="profileMenu" role="menu" aria-label="Processing settings menu">' +
+          '<div class="profile-menu-header">Processing modules</div>' +
+          '<label class="profile-item"><input type="checkbox" data-profile-module="rapid"> Rapid moves</label>' +
+          '<label class="profile-item"><input type="checkbox" data-profile-module="io"> Start &amp; stop blocks</label>' +
+          '<label class="profile-item"><input type="checkbox" data-profile-module="over"> Feed &amp; speed</label>' +
+          '<label class="profile-item"><input type="checkbox" data-profile-module="cool"> Coolant</label>' +
+          '<label class="profile-item"><input type="checkbox" data-profile-module="off"> Offsets</label>' +
+          '<label class="profile-item"><input type="checkbox" data-profile-module="tc"> Manual tool change</label>' +
+          '<label class="profile-item"><input type="checkbox" data-profile-module="mach"> Machine limits</label>' +
+          '<label class="profile-item"><input type="checkbox" data-profile-module="chk"> Checker rules</label>' +
+        "</div>" +
+      "</div></div>" +
       '<div class="body"><div class="note">Each box is one step. Switches rewrite the file immediately — the original on the left never changes.</div></div></div>';
 
     if (modules.rapid){
@@ -1188,6 +1202,7 @@ const DICTIONARY = [
       '<div class="note">For machines with no spindle control, turn "Ignore spindle state" on and the header reads zero errors.</div>');
     }
     $("left").innerHTML = html;
+    renderProfileMenu();
   }
 
   /* ---------- compare ---------- */
@@ -1253,7 +1268,7 @@ const DICTIONARY = [
           (r.severity ? '<span class="dot" style="background:' + (r.severity === "error" ? "#e0574f" : r.severity === "warning" ? "#e8a33d" : "#98a1b0") + '"></span>' : "") +
           (r.lineNo || "") + "</div>" +
         '<div class="cell ' + (r.removed ? "del" : "o") + '">' + esc(r.original) + "</div>" +
-        '<div class="cell ' + cls + '">' + (r.removed ? "â€” removed â€”" : esc(r.modified)) + "</div>" +
+        '<div class="cell ' + cls + '">' + (r.removed ? "— removed —" : esc(r.modified)) + "</div>" +
         (state.explain ? '<div class="cell" style="color:#98a1b0;font-size:11px;font-family:var(--sans)">' + esc(r.explain) + "</div>" : "") +
         "</div>";
     }
@@ -1285,7 +1300,7 @@ const DICTIONARY = [
     if (!sel.length){
       d.innerHTML = '<div class="note">' + (state.text
         ? "Click a line to rewrite it. Drag down the list to select a range, then delete, shift or revert it."
-        : "Open a file to begin. Everything runs in this browser â€” nothing is uploaded.") + "</div>";
+        : "Open a file to begin. Everything runs in this browser — nothing is uploaded.") + "</div>";
       $("detail").style.minHeight = "0";
       return;
     }
@@ -1302,7 +1317,7 @@ const DICTIONARY = [
     }
     var r = sel[0];
     d.innerHTML = '<div class="dh">' +
-      '<span class="k">line ' + (r.lineNo != null ? r.lineNo : "â€”") + (r.newLineNo ? " â†’ " + r.newLineNo : "") + "</span>" +
+      '<span class="k">line ' + (r.lineNo != null ? r.lineNo : "—") + (r.newLineNo ? " → " + r.newLineNo : "") + "</span>" +
       '<b style="font-size:11px">' + (r.removed ? "removed" : r.added ? "added" : r.changed ? "changed" : "unchanged") + "</b>" +
       '<span class="k" style="margin-left:auto">' + esc(r.original) + "</span></div>" +
       '<div class="gh"><textarea id="editbox" spellcheck="false">' + esc(r.removed ? (r.original || "") : r.modified) + "</textarea>" +
@@ -1312,7 +1327,7 @@ const DICTIONARY = [
         '<button class="btn sm" data-act="del-one">Delete</button>' +
         '<button class="btn sm" data-act="revert-one">Revert</button>' +
       "</div></div>" +
-      (r.notes.length ? '<div class="notes">' + esc(r.notes.join(" Â· ")) + "</div>" : "");
+      (r.notes.length ? '<div class="notes">' + esc(r.notes.join(" · ")) + "</div>" : "");
     var box = $("editbox");
     if (box){ box.style.height = "auto"; }
   }
@@ -1326,7 +1341,7 @@ const DICTIONARY = [
   }
 
   function metricRow(label, a, b, unit, invert){
-    var fmtv = function(v){ return typeof v === "number" ? (Math.round(v * 10) / 10).toLocaleString() + (unit || "") : (v || "â€”"); };
+    var fmtv = function(v){ return typeof v === "number" ? (Math.round(v * 10) / 10).toLocaleString() + (unit || "") : (v || "—"); };
     var cls = "n";
     if (typeof a === "number" && typeof b === "number" && a !== b){
       var worse = invert ? b < a : b > a;
@@ -1393,12 +1408,16 @@ const DICTIONARY = [
       '<button type="button" class="checker-pill">○ ' + noteCount + " Note</button>" +
       "</div>";
     if (!result.after.findings.length) h += '<div class="note">No findings — the processed file passes every enabled check.</div>';
-    else h += result.after.findings.map(function(f){
+    else h += result.after.findings.map(function(f, i){
       var sev = f.sev || "note";
       var icon = sev === "error" ? "⊗" : sev === "warning" ? "△" : "○";
-      return '<div class="checker-item sev-' + sev + '">' +
+      var active = state.activeFinding === i ? " active" : "";
+      return '<div class="checker-item sev-' + sev + active + '" data-find-index="' + i + '">' +
         '<div class="checker-row"><div class="checker-msg"><span class="checker-icon">' + icon + "</span>" + esc(f.msg) + "</div>" +
-        '<button type="button" class="btn sm checker-expand" data-jump="' + f.line + '">Expand</button></div>' +
+        '<div class="checker-actions">' +
+          '<button type="button" class="btn sm checker-expand" data-jump="' + f.line + '" data-find-index="' + i + '">Jump</button>' +
+          '<button type="button" class="btn sm checker-fix" data-fix="' + i + '">Fix it</button>' +
+        "</div></div>" +
         '<div class="checker-meta">line ' + f.line + "</div>" +
       "</div>";
     }).join("");
@@ -1410,8 +1429,8 @@ const DICTIONARY = [
     var rows = DICTIONARY.filter(function(d){
       return !q || d[0].toLowerCase().indexOf(q) >= 0 || d[1].toLowerCase().indexOf(q) >= 0;
     });
-    return '<div class="search" style="width:100%;margin-bottom:7px"><span style="color:var(--dim2)">âŒ•</span>' +
-      '<input id="dictq" style="flex:1;width:auto" placeholder="Search commandsâ€¦" value="' + esc(state.dictQ) + '"></div>' +
+    return '<div class="search" style="width:100%;margin-bottom:7px"><span style="color:var(--dim2)">⌕</span>' +
+      '<input id="dictq" style="flex:1;width:auto" placeholder="Search commands…" value="' + esc(state.dictQ) + '"></div>' +
       (rows.length ? rows.map(function(d){
         return '<div class="dictrow"><b>' + esc(d[0]) + "</b><span>" + esc(d[1]) + "</span></div>";
       }).join("") : '<div class="note">Nothing matches that search.</div>');
@@ -1421,14 +1440,28 @@ const DICTIONARY = [
 
   function jobsHTML(){
     var jobs = getJobs();
-    var h = '<div class="note" style="margin-bottom:7px">Saved jobs live in this browser only â€” on this machine. Files are never uploaded.</div>';
-    if (!jobs.length) return h + '<div class="note">No saved jobs yet. Use Save job in the header.</div>';
+    if (!jobs.length) return '<div class="note">No saved jobs yet. Use Save in the header.</div>';
+    var h = "";
     h += jobs.map(function(j, i){
-      return '<div class="job"><div class="jt"><b>' + esc(j.fileName) + "</b><span style='color:#6d7686;font-size:10px'>" + esc(j.date) + "</span></div>" +
-        '<div class="jm">' + j.lines + " lines Â· " + fmtDur(j.runtime) + " Â· " + j.errors + " err Â· " + j.warnings + " warn</div>" +
-        '<div class="ja"><button class="btn sm" data-job="load:' + i + '">Load</button>' +
-        '<button class="btn sm" data-job="dl:' + i + '">Download</button>' +
-        '<button class="btn sm" data-job="del:' + i + '">Delete</button></div></div>';
+      var clean = Number(j.errors || 0) === 0;
+      var lines = Number(j.lines || 0);
+      var changes = Number(j.changes || 0);
+      var rpm = Number(j.spindleMax || 0);
+      var profile = j.profileName || "profile";
+      return '<div class="job">' +
+        '<div class="jt">' +
+          '<button class="jname" data-job="open:' + i + '">' + esc(j.fileName || "saved_job.nc") + '</button>' +
+          '<div class="jright">' +
+            '<span class="jbadge ' + (clean ? "ok" : "warn") + '">' + (clean ? "clean" : "issues") + "</span>" +
+            '<button class="jicon" title="Delete job" data-job="del:' + i + '">&#128465;</button>' +
+          "</div>" +
+        "</div>" +
+        '<div class="jm">' + lines + " lines <span class='hot'>" + changes + " changes</span> " + fmtDur(j.runtime) +
+          (rpm ? " " + rpm : "") + " · " + esc(profile) + "</div>" +
+        '<div class="ja">' +
+          '<button class="jlink active" data-job="dlp:' + i + '">&#8681; processed</button>' +
+          '<button class="jlink' + (j.originalText ? "" : " disabled") + '" ' + (j.originalText ? 'data-job="dlo:' + i + '"' : "disabled") + '>&#8681; original</button>' +
+        "</div></div>";
     }).join("");
     return h;
   }
@@ -1530,7 +1563,7 @@ const DICTIONARY = [
       state.hist.length = 0; state.future.length = 0;
       recompute();
       $("scroller").scrollTop = 0;
-      toast(file.name + " loaded â€” " + (result.originalLines.length) + " lines");
+      toast(file.name + " loaded — " + (result.originalLines.length) + " lines");
     };
     reader.readAsText(file);
   }
@@ -1546,10 +1579,22 @@ const DICTIONARY = [
   function saveJob(){
     if (!result || !result.modifiedText){ toast("Load a file first."); return; }
     var jobs = getJobs();
+    var pSel = $("profilesSelect");
+    var pName = "profile";
+    if (pSel){
+      var idx = pSel.selectedIndex;
+      var opt = idx >= 0 ? pSel.options[idx] : null;
+      if (opt && opt.value !== "") pName = String(opt.text || "profile");
+    }
     var job = {
       fileName: state.fileName, date: new Date().toLocaleString(), text: result.modifiedText,
       lines: result.modifiedLines.length, runtime: result.after.stats.runtime,
-      errors: result.errors, warnings: result.warnings
+      errors: result.errors, warnings: result.warnings,
+      changes: result.changeCount || 0,
+      spindleMax: (result.after && result.after.stats && result.after.stats.spindleMax) || 0,
+      profileName: pName,
+      originalText: state.text || "",
+      originalName: state.originalName || "original.nc"
     };
     jobs.unshift(job);
     while (jobs.length > MAX_JOBS) jobs.pop();
@@ -1561,9 +1606,21 @@ const DICTIONARY = [
   function getProfiles(){ return loadJSON(LS.profiles) || []; }
   function renderProfiles(){
     var list = getProfiles();
-    $("profiles").innerHTML = '<option value="">— Profiles —</option>' +
+    var sel = $("profilesSelect");
+    if (sel) sel.innerHTML = '<option value="">Create new profile</option>' +
       list.map(function(p, i){ return '<option value="' + i + '">' + esc(p.name) + "</option>"; }).join("");
+  }
+  function loadProfileByIndex(i){
+    if (i === "") return;
+    var p = getProfiles()[Number(i)];
+    if (!p) return;
+    pushHistory();
+    state.settings = Object.assign(defaultSettings(), p.config || {});
+    state.settings.processingModules = normalizeProfileModules(state.settings);
     renderProfileMenu();
+    renderLeft();
+    recompute();
+    toast("Profile loaded: " + p.name);
   }
 
   /* ---------- events ---------- */
@@ -1573,6 +1630,22 @@ const DICTIONARY = [
     $("btnDownload").onclick = download;
     $("btnSave").onclick = saveJob;
     $("fname").oninput = function(e){ state.fileName = e.target.value; };
+    $("profilesBtn").onclick = function(e){
+      e.stopPropagation();
+      var panel = $("profilesPanel");
+      if (!panel) return;
+      var open = panel.classList.contains("hidden");
+      panel.classList.toggle("hidden");
+      $("profilesBtn").setAttribute("aria-expanded", String(open));
+      if (open){
+        renderProfiles();
+        var name = $("profilesName");
+        if (name) name.focus();
+      }
+    };
+    $("profilesLoad").onclick = function(){ loadProfileByIndex(($("profilesSelect") || {}).value || ""); };
+    $("profilesSave").onclick = function(){ saveProfile(); };
+    $("profilesDelete").onclick = function(){ deleteSelectedProfile(); };
     $("undo").onclick = undo;
     $("redo").onclick = redo;
     $("explain").onclick = function(){ state.explain = !state.explain; softRender(); };
@@ -1634,13 +1707,27 @@ const DICTIONARY = [
         renderLeft();
         return;
       }
+      if (e.target.id === "profileMenuBtn"){
+        e.stopPropagation();
+        var menu = $("profileMenu");
+        if (!menu) return;
+        var open = menu.classList.contains("hidden");
+        menu.classList.toggle("hidden");
+        $("profileMenuBtn").setAttribute("aria-expanded", String(open));
+        return;
+      }
       if (e.target.id === "detectZ"){ detectSafeZ(); return; }
-      if (e.target.id === "saveProfile"){ saveProfile(); return; }
     });
 
     $("left").addEventListener("change", function(e){
       var t = e.target;
       if (t.dataset.num){ setPath(state.settings, t.dataset.num, Number(t.value) || 0); recompute(); }
+      else if (t.dataset.profileModule){
+        state.settings.processingModules = state.settings.processingModules || defaultProfileModules();
+        state.settings.processingModules[t.dataset.profileModule] = t.checked;
+        saveJSON(LS.settings, state.settings);
+        renderLeft();
+      }
       else if (t.dataset.sel){ setPath(state.settings, t.dataset.sel, t.value); recompute(); }
     });
     $("left").addEventListener("input", function(e){
@@ -1650,27 +1737,30 @@ const DICTIONARY = [
       else if (t.dataset.num){ setPath(state.settings, t.dataset.num, Number(t.value) || 0); recomputeSoon(); }
     });
 
-    $("profileMenuBtn").addEventListener("click", function(e){
-      e.stopPropagation();
-      var menu = $("profileMenu");
-      var open = menu.classList.contains("hidden");
-      menu.classList.toggle("hidden");
-      $("profileMenuBtn").setAttribute("aria-expanded", String(open));
+    $("profilesSelect").addEventListener("change", function(e){
+      var list = getProfiles();
+      var input = $("profilesName");
+      var pick = e.target.value === "" ? null : list[Number(e.target.value)];
+      if (input) input.value = pick ? pick.name : "";
     });
-
-    $("profileMenu").addEventListener("change", function(e){
-      var target = e.target;
-      if (!target || !target.dataset || !target.dataset.profileModule) return;
-      state.settings.processingModules = state.settings.processingModules || defaultProfileModules();
-      state.settings.processingModules[target.dataset.profileModule] = target.checked;
-      saveJSON(LS.settings, state.settings);
-      renderLeft();
+    $("profilesName").addEventListener("keydown", function(e){
+      if (e.key === "Enter"){ e.preventDefault(); saveProfile(); }
+      else if (e.key === "Escape"){
+        e.preventDefault();
+        var panel = $("profilesPanel");
+        if (panel) panel.classList.add("hidden");
+        $("profilesBtn").setAttribute("aria-expanded", "false");
+      }
     });
 
     document.addEventListener("click", function(e){
       if (!e.target.closest("#profileMenu") && !e.target.closest("#profileMenuBtn")){
-        $("profileMenu").classList.add("hidden");
-        $("profileMenuBtn").setAttribute("aria-expanded", "false");
+        if ($("profileMenu")) $("profileMenu").classList.add("hidden");
+        if ($("profileMenuBtn")) $("profileMenuBtn").setAttribute("aria-expanded", "false");
+      }
+      if (!e.target.closest("#profilesPanel") && !e.target.closest("#profilesBtn")){
+        if ($("profilesPanel")) $("profilesPanel").classList.add("hidden");
+        if ($("profilesBtn")) $("profilesBtn").setAttribute("aria-expanded", "false");
       }
     });
 
@@ -1753,26 +1843,43 @@ const DICTIONARY = [
     });
 
     $("pane").addEventListener("click", function(e){
+      var fx = e.target.closest("[data-fix]");
+      if (fx){ autoFixFinding(Number(fx.dataset.fix)); return; }
+      var card = e.target.closest("[data-find-index]");
+      if (card){ jumpToFinding(Number(card.dataset.findIndex)); return; }
       var f = e.target.closest("[data-jump]");
-      if (f){ jumpToLine(Number(f.dataset.jump)); return; }
+      if (f){
+        if (f.dataset.findIndex != null){ jumpToFinding(Number(f.dataset.findIndex)); return; }
+        jumpToLine(Number(f.dataset.jump));
+        return;
+      }
       var jb = e.target.closest("[data-job]");
       if (jb){
         var p = jb.dataset.job.split(":");
         var jobs = getJobs();
         var job = jobs[Number(p[1])];
         if (!job) return;
-        if (p[0] === "load"){
+        if (p[0] === "open" || p[0] === "load"){
           state.text = job.text;
           state.fileName = job.fileName;
+          state.originalName = job.originalName || "";
           state.manual = emptyManual();
           state.sel.clear(); state.hist.length = 0; state.future.length = 0;
           recompute();
           toast("Job loaded");
-        } else if (p[0] === "dl"){
+        } else if (p[0] === "dl" || p[0] === "dlp"){
           var blob = new Blob([job.text], { type: "text/plain" });
           var a = document.createElement("a");
           a.href = URL.createObjectURL(blob); a.download = job.fileName; a.click();
           setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+        } else if (p[0] === "dlo"){
+          if (!job.originalText){ toast("No original file saved for this job."); return; }
+          var ob = new Blob([job.originalText], { type: "text/plain" });
+          var oa = document.createElement("a");
+          oa.href = URL.createObjectURL(ob);
+          oa.download = job.originalName || "original.nc";
+          oa.click();
+          setTimeout(function(){ URL.revokeObjectURL(oa.href); }, 4000);
         } else if (p[0] === "del"){
           if (!confirm("Delete this saved job?")) return;
           jobs.splice(Number(p[1]), 1);
@@ -1789,20 +1896,6 @@ const DICTIONARY = [
         var n = $("dictq");
         if (n){ n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
       }
-    });
-
-    $("profiles").addEventListener("change", function(e){
-      var i = e.target.value;
-      if (i === "") return;
-      var p = getProfiles()[Number(i)];
-      if (!p) return;
-      pushHistory();
-      state.settings = Object.assign(defaultSettings(), p.config || {});
-      state.settings.processingModules = normalizeProfileModules(state.settings);
-      renderProfileMenu();
-      renderLeft();
-      recompute();
-      toast("Profile loaded: " + p.name);
     });
 
     /* drag & drop anywhere */
@@ -1850,6 +1943,206 @@ const DICTIONARY = [
     softRender(); renderDetail();
   }
 
+  function rowByNewLine(line){
+    var rows = result ? result.rows : [];
+    return rows.find(function(r){ return r.newLineNo === line; }) || null;
+  }
+
+  function panelForPath(path){
+    if (!path) return null;
+    if (path === "safeZ" || path.indexOf("rapid") === 0 || path.indexOf("start") === 0 || path.indexOf("end") === 0) return "rapid";
+    if (path.indexOf("checks.") === 0) return "chk";
+    if (path.indexOf("machine.") === 0) return "mach";
+    return null;
+  }
+
+  function focusSettingField(path){
+    if (!path) return false;
+    var panel = panelForPath(path);
+    if (panel){
+      state.manual.cuts.collapsed["panel:" + panel] = false;
+      renderLeft();
+    }
+    var root = $("left");
+    if (!root) return false;
+    var sel = '[data-num="' + path + '"],[data-sel="' + path + '"],[data-txt="' + path + '"],[data-txtIn="' + path + '"],[data-sw="' + path + '"]';
+    var node = root.querySelector(sel);
+    if (!node) return false;
+    var target = node;
+    if (node.dataset && node.dataset.sw){
+      target = node.tagName.toLowerCase() === "label" ? (node.querySelector("input") || node) : node;
+    }
+    var shell = node.closest(".row") || node.closest(".card") || node;
+    shell.classList.remove("field-focus");
+    void shell.offsetWidth;
+    shell.classList.add("field-focus");
+    setTimeout(function(){ shell.classList.remove("field-focus"); }, 1300);
+    if (target && target.focus) target.focus();
+    if (target && target.scrollIntoView) target.scrollIntoView({ behavior: "smooth", block: "center" });
+    return true;
+  }
+
+  function findingFieldPath(f){
+    if (!f || !f.code) return null;
+    if (f.code === "feed-over-max") return "machine.maxFeed";
+    if (f.code === "rapid-below-safe") return "safeZ";
+    if (f.code === "below-min-z") return "machine.minZ";
+    if (f.code === "outside-envelope"){
+      if (/Y outside/i.test(f.msg || "")) return "machine.envelopeY";
+      return "machine.envelopeX";
+    }
+    if (f.code === "no-spindle") return "checks.spindle";
+    if (f.code === "no-feed") return "checks.feed";
+    return null;
+  }
+
+  function jumpToFinding(i){
+    if (!result || !result.after || !result.after.findings) return;
+    var f = result.after.findings[i];
+    if (!f) return;
+    state.activeFinding = i;
+    renderPane();
+    if (f.line) jumpToLine(Number(f.line));
+    var path = findingFieldPath(f);
+    if (path) focusSettingField(path);
+  }
+
+  function insertAfterKey(afterKey, text){
+    var cleaned = String(text || "").trim();
+    if (!cleaned) return false;
+    var exists = state.manual.inserts.some(function(ins){
+      return ins.afterKey === afterKey && String(ins.text || "").trim().toUpperCase() === cleaned.toUpperCase();
+    });
+    if (exists) return false;
+    pushHistory();
+    state.manual.inserts.push({ id: "ins" + Date.now() + "-" + Math.floor(Math.random() * 9999), afterKey: afterKey, text: cleaned });
+    recompute();
+    return true;
+  }
+
+  function insertBeforeLine(line, text){
+    var row = rowByNewLine(line);
+    if (!row) return false;
+    var prev = rowByNewLine(line - 1);
+    var afterKey = prev ? prev.key : null;
+    return insertAfterKey(afterKey, text);
+  }
+
+  function appendLine(text){
+    var rows = (result ? result.rows : []).filter(function(r){ return !r.removed; });
+    var last = rows.length ? rows[rows.length - 1] : null;
+    return insertAfterKey(last ? last.key : null, text);
+  }
+
+  function autoFixFinding(i){
+    if (!result || !result.after || !result.after.findings) return;
+    var f = result.after.findings[i];
+    if (!f) return;
+    state.activeFinding = i;
+    var row = rowByNewLine(Number(f.line));
+    var lineText = row ? row.modified : "";
+    if (f.code === "no-units" && row){
+      if (/\bG20\b|\bG21\b/i.test(lineText)){ toast("This line already sets units."); jumpToFinding(i); return; }
+      setEdit(row.key, "G21 " + lineText);
+      toast("Added G21 to set units.");
+      jumpToFinding(i);
+      return;
+    }
+    if (f.code === "no-distance-mode" && row){
+      if (/\bG90\b|\bG91\b/i.test(lineText)){ toast("This line already sets distance mode."); jumpToFinding(i); return; }
+      setEdit(row.key, "G90 " + lineText);
+      toast("Added G90 to set absolute mode.");
+      jumpToFinding(i);
+      return;
+    }
+    if (f.code === "no-spindle"){
+      if (!getPath(state.settings, "checks.spindle")){
+        setPath(state.settings, "checks.spindle", true);
+        saveJSON(LS.settings, state.settings);
+        renderLeft();
+        recompute();
+      }
+      toast('Enabled "Ignore spindle state".');
+      jumpToFinding(i);
+      return;
+    }
+    if (f.code === "no-feed"){
+      if (!getPath(state.settings, "checks.feed")){
+        setPath(state.settings, "checks.feed", true);
+        saveJSON(LS.settings, state.settings);
+        renderLeft();
+        recompute();
+      }
+      toast('Enabled "Ignore missing feed".');
+      jumpToFinding(i);
+      return;
+    }
+    if (f.code === "rapid-below-safe"){
+      if (!getPath(state.settings, "checks.rapidZ")){
+        setPath(state.settings, "checks.rapidZ", true);
+        saveJSON(LS.settings, state.settings);
+        renderLeft();
+        recompute();
+      }
+      toast('Enabled "Ignore rapids below safe Z".');
+      jumpToFinding(i);
+      return;
+    }
+    if (f.code === "feed-over-max" || f.code === "below-min-z" || f.code === "outside-envelope"){
+      if (!getPath(state.settings, "checks.limits")){
+        setPath(state.settings, "checks.limits", true);
+        saveJSON(LS.settings, state.settings);
+        renderLeft();
+        recompute();
+      }
+      toast('Enabled "Ignore machine limits".');
+      jumpToFinding(i);
+      return;
+    }
+    if (f.code === "tool-change-no-pause"){
+      var next = (result.modifiedLines && result.modifiedLines[Number(f.line)]) || "";
+      if (/\bM0\b/i.test(next)){ toast("A pause already follows this tool change."); jumpToFinding(i); return; }
+      if (insertAfterKey(row ? row.key : null, "M0 (pause for tool change)")) toast("Inserted M0 pause after the tool change.");
+      else toast("That pause is already present.");
+      jumpToFinding(i);
+      return;
+    }
+    if (f.code === "no-end"){
+      if (appendLine("M30")) toast("Appended M30 at the end of the program.");
+      else toast("M30 is already at the end.");
+      jumpToFinding(i);
+      return;
+    }
+    if (f.code === "spindle-left-on"){
+      var endIdx = (result.modifiedLines || []).findIndex(function(t){ return /^\s*M(?:2|30)\b/i.test(String(t || "")); });
+      var ok = endIdx >= 0 ? insertBeforeLine(endIdx + 1, "M5") : appendLine("M5");
+      if (ok) toast("Inserted M5 spindle stop before program end.");
+      else toast("M5 is already present.");
+      jumpToFinding(i);
+      return;
+    }
+    if (f.code === "g92-shift"){
+      if (appendLine("G92.1")) toast("Appended G92.1 to cancel the G92 shift.");
+      else toast("G92.1 is already present.");
+      jumpToFinding(i);
+      return;
+    }
+    if (f.code === "arc-mixed" && row){
+      var b = parseBlock(lineText);
+      var words = b.words.filter(function(w){ return !(w.letter === "R" && w.value != null); });
+      var body = words.map(function(w){ return w.letter + (w.value == null ? "" : fmtNum(w.value)); }).join(" ");
+      var cm = b.comments.length ? " ; " + b.comments.join(" ; ") : "";
+      var fixed = (body + cm).trim();
+      if (!fixed || fixed === lineText.trim()){ toast("No automatic arc rewrite was needed."); jumpToFinding(i); return; }
+      setEdit(row.key, fixed);
+      toast("Removed R from the arc to keep I/J only.");
+      jumpToFinding(i);
+      return;
+    }
+    jumpToFinding(i);
+    toast("No safe one-click fix for this finding. Please review this line.");
+  }
+
   function bandAction(act, id){
     var cuts = state.manual.cuts;
     if (act === "hide"){
@@ -1888,7 +2181,7 @@ const DICTIONARY = [
       var r = recs[i];
       if (r.motion === 0 && r.moved && r.dxy > 1 && Math.abs(r.dz) < 0.001) levels.push(r.from.z);
     }
-    if (!levels.length){ toast("No free XY rapids found â€” set safe Z by hand."); return; }
+    if (!levels.length){ toast("No free XY rapids found — set safe Z by hand."); return; }
     var counts = {};
     levels.forEach(function(z){ counts[z] = (counts[z] || 0) + 1; });
     var best = null, n = 0;
@@ -1900,18 +2193,54 @@ const DICTIONARY = [
   }
 
   function saveProfile(){
-    var name = prompt("Name this profile (e.g. 3080 Â· FluidNC):", "");
-    if (!name || !name.trim()) return;
     var list = getProfiles();
-    var existing = list.findIndex(function(p){ return p.name === name.trim(); });
+    var replaceSel = $("profilesSelect");
+    var nameInput = $("profilesName");
+    if (!replaceSel || !nameInput) return;
+    var replaceIdx = replaceSel.value === "" ? -1 : Number(replaceSel.value);
+    var name = String(nameInput.value || "").trim();
+    if (!name){
+      if (replaceIdx < 0){ toast("Enter a profile name or choose one to replace."); return; }
+      var pick = list[replaceIdx];
+      if (!pick){ toast("Choose a valid profile to replace."); return; }
+      name = pick.name;
+    }
+    var existing = list.findIndex(function(p){ return p.name === name; });
     var config = JSON.parse(JSON.stringify(state.settings));
     config.processingModules = normalizeProfileModules(state.settings);
-    var entry = { name: name.trim(), config: config };
-    if (existing >= 0){
+    var entry = { name: name, config: config };
+    if (replaceIdx >= 0 && list[replaceIdx]){
+      list[replaceIdx] = entry;
+    } else if (existing >= 0){
       if (!confirm("A profile with that name exists. Overwrite it?")) return;
       list[existing] = entry;
     } else list.push(entry);
-    if (saveJSON(LS.profiles, list)){ renderProfiles(); toast("Profile saved: " + entry.name); }
+    if (saveJSON(LS.profiles, list)){
+      renderProfiles();
+      var fresh = getProfiles();
+      var idx = fresh.findIndex(function(p){ return p.name === entry.name; });
+      if (idx >= 0) replaceSel.value = String(idx);
+      nameInput.value = entry.name;
+      toast("Profile saved: " + entry.name);
+    }
+  }
+
+  function deleteSelectedProfile(){
+    var sel = $("profilesSelect");
+    var input = $("profilesName");
+    if (!sel) return;
+    if (sel.value === ""){ toast("Choose a profile to delete."); return; }
+    var list = getProfiles();
+    var idx = Number(sel.value);
+    var pick = list[idx];
+    if (!pick){ toast("Choose a valid profile to delete."); return; }
+    if (!confirm('Delete profile "' + pick.name + '"?')) return;
+    list.splice(idx, 1);
+    if (!saveJSON(LS.profiles, list)) return;
+    renderProfiles();
+    sel.value = "";
+    if (input) input.value = "";
+    toast("Profile deleted: " + pick.name);
   }
 
   function getPath(obj, path){
