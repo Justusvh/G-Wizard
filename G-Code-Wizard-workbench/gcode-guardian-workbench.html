@@ -1,137 +1,10 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>G-Code Guardian · offline workbench</title>
-<style>
-  :root{
-    --bg:#0e1014; --panel:#15181e; --panel2:#1b1f27; --line:#272c36; --line2:#333a47;
-    --ink:#e8ebf0; --dim:#98a1b0; --dim2:#6d7686;
-    --amber:#f5a623; --ok:#38b48b; --warn:#e8a33d; --bad:#e0574f; --blue:#4aa3e0; --violet:#a07ce8;
-    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
-    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-    --row:20px;
-  }
-  *{box-sizing:border-box}
-  html,body{height:100%}
-  body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 var(--sans);overflow:hidden;display:flex;flex-direction:column;height:100vh}
-  button,input,select,textarea{font-family:inherit;color:inherit}
-  button{cursor:pointer}
-  .mono{font-family:var(--mono)}
-  /* ---------- header ---------- */
-  header{display:flex;align-items:center;gap:14px;padding:7px 10px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
-  .brand{display:flex;align-items:center;gap:8px}
-  .mark{width:26px;height:26px;border-radius:5px;background:rgba(245,166,35,.15);color:var(--amber);display:grid;place-items:center;font-family:var(--mono);font-weight:700;font-size:12px}
-  .brand b{font-size:13px;letter-spacing:-.01em;display:block;line-height:1.1}
-  .brand small{font-size:9.5px;color:var(--dim2);letter-spacing:.06em;text-transform:uppercase}
-  .sep{width:1px;height:22px;background:var(--line)}
-  #fname{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:4px 6px;font-family:var(--mono);font-size:11.5px;width:230px}
-  #fname:focus{outline:1px solid var(--amber);border-color:var(--amber)}
-  .pill{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:2px 7px;font-size:10px;color:var(--dim)}
-  .pill.bad{color:var(--bad);border-color:rgba(224,87,79,.4);background:rgba(224,87,79,.1)}
-  .pill.warn{color:var(--warn);border-color:rgba(232,163,61,.4);background:rgba(232,163,61,.1)}
-  .pill.ok{color:var(--ok);border-color:rgba(56,180,139,.4);background:rgba(56,180,139,.1)}
-  .spacer{flex:1}
-  .btn{border:1px solid var(--line);background:var(--panel2);border-radius:4px;padding:4px 9px;font-size:11px;color:var(--dim);transition:.12s}
-  .btn:hover{color:var(--ink);border-color:var(--line2)}
-  .btn.pri{background:var(--amber);border-color:var(--amber);color:#171104;font-weight:600}
-  .btn.pri:hover{filter:brightness(1.08)}
-  .btn.sm{padding:2px 6px;font-size:10px}
-  .btn[aria-pressed="true"]{border-color:rgba(245,166,35,.45);background:rgba(245,166,35,.12);color:var(--amber)}
-  select.sel,input.inp{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:3px 6px;font-size:11px}
-  /* ---------- layout ---------- */
-  main{display:grid;grid-template-columns:322px minmax(0,1fr) 384px;flex:1;min-height:0}
-  .col{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-  .col.left{border-right:1px solid var(--line);overflow-y:auto}
-  .col.right{border-left:1px solid var(--line)}
-  .col.center{padding:6px 8px;gap:6px}
-  /* ---------- panels ---------- */
-  .card{border:1px solid var(--line);border-radius:5px;background:var(--panel);overflow:hidden;margin-bottom:6px}
-  .card>.head{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid var(--line)}
-  .card>.head .t{flex:1;min-width:0;font-size:10px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--dim);cursor:pointer;display:flex;align-items:center;gap:5px}
-  .card>.body{padding:7px 8px 9px;display:flex;flex-direction:column;gap:6px}
-  .card.closed>.body{display:none}
-  .sw{position:relative;width:30px;height:15px;border-radius:999px;background:var(--line2);border:0;padding:0;flex:0 0 auto}
-  .sw::after{content:"";position:absolute;top:2px;left:2px;width:11px;height:11px;border-radius:50%;background:var(--dim2);transition:.15s}
-  .sw[aria-checked="true"]{background:rgba(245,166,35,.35)}
-  .sw[aria-checked="true"]::after{left:17px;background:var(--amber)}
-  .row{display:flex;align-items:center;gap:8px;min-height:20px}
-  .row>span{flex:1;min-width:0;font-size:11px;color:var(--dim)}
-  .row input[type=number],.row input[type=text]{width:68px;background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:2px 5px;font-family:var(--mono);font-size:11px;text-align:right}
-  .row input[type=checkbox]{accent-color:var(--amber)}
-  .row select{width:104px;background:var(--panel2);border:1px solid var(--line);border-radius:3px;padding:2px 4px;font-size:11px}
-  textarea.code{width:100%;min-height:66px;background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:5px;font-family:var(--mono);font-size:11px;line-height:1.5;resize:vertical}
-  .note{font-size:10.5px;color:var(--dim2);line-height:1.45}
-  /* ---------- toolbar ---------- */
-  .toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:0 0 auto}
-  .seg{display:flex;gap:1px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);padding:2px}
-  .seg button{border:0;background:none;border-radius:3px;padding:2px 7px;font-size:11px;color:var(--dim)}
-  .seg button[aria-pressed="true"]{background:var(--amber);color:#171104;font-weight:600}
-  .search{display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);padding:3px 7px}
-  .search input{border:0;background:none;outline:none;font-size:11px;width:120px}
-  .counts{margin-left:auto;display:flex;gap:11px;font-family:var(--mono);font-size:10.5px;color:var(--dim2)}
-  /* ---------- compare ---------- */
-  .cmp{display:flex;flex-direction:column;min-height:0;flex:1;border:1px solid var(--line);border-radius:5px;background:var(--panel);overflow:hidden}
-  .cmp .hd{display:grid;border-bottom:1px solid var(--line);background:rgba(0,0,0,.25);flex:0 0 auto}
-  .cmp .hd div{padding:4px 8px;font-size:9.5px;font-weight:600;letter-spacing:.13em;text-transform:uppercase;color:var(--dim2)}
-  .cmp .hd div+div{border-left:1px solid var(--line)}
-  .scroller{position:relative;overflow-y:auto;flex:1;min-height:0;user-select:none}
-  .vrow{position:absolute;left:0;right:0;display:grid;height:var(--row)}
-  .vrow:hover{background:rgba(255,255,255,.03)}
-  .vrow.sel{background:rgba(245,166,35,.13);box-shadow:inset 0 0 0 1px rgba(245,166,35,.4)}
-  .cell{font-family:var(--mono);font-size:11.5px;line-height:20px;padding:0 8px;white-space:pre;overflow:hidden;text-overflow:ellipsis;border-left:1px solid rgba(39,44,54,.8)}
-  .cell.num{display:flex;align-items:center;justify-content:flex-end;gap:5px;padding-right:8px;color:var(--dim2);font-size:10px;border-left:0;position:relative}
-  .strip{position:absolute;left:0;top:3px;bottom:3px;width:2px;border-radius:0 2px 2px 0;background:var(--dim2)}
-  .dot{width:5px;height:5px;border-radius:50%}
-  .o{color:rgba(232,235,240,.72)}
-  .del{text-decoration:line-through;color:rgba(224,87,79,.75)}
-  .add{color:var(--ok);background:rgba(56,180,139,.1)}
-  .chg{color:var(--warn);background:rgba(232,163,61,.1)}
-  .band{position:absolute;left:0;right:0;height:var(--row);display:flex;align-items:center;gap:6px;padding:0 6px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-  .band .bt{flex:1;min-width:0;font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .band .bs{font-family:var(--mono);font-size:9.5px;opacity:.8}
-  .band button{border:0;background:none;padding:1px;color:inherit;opacity:.75;line-height:0}
-  .band button:hover{opacity:1}
-  .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:30px}
-  .drop{border:1px dashed var(--line2);border-radius:6px;padding:26px 30px;color:var(--dim2);font-size:12px;line-height:1.7}
-  .drop b{color:var(--ink);display:block;font-size:14px;margin-bottom:6px}
-  /* ---------- detail ---------- */
-  .detail{flex:0 0 auto;border:1px solid var(--line);border-radius:5px;background:var(--panel);padding:7px 8px}
-  .detail .dh{display:flex;align-items:center;gap:8px;margin-bottom:5px}
-  .detail .dh .k{font-family:var(--mono);font-size:10px;color:var(--dim2)}
-  .detail .gh{display:flex;gap:6px;align-items:flex-start}
-  .detail textarea{flex:1;min-height:44px;background:var(--bg);border:1px solid var(--line2);border-radius:3px;padding:5px;font-family:var(--mono);font-size:11.5px;resize:vertical}
-  .detail .acts{display:flex;flex-direction:column;gap:4px}
-  .notes{font-size:10.5px;color:var(--warn);margin-top:4px}
-  /* ---------- right tabs ---------- */
-  .tabs{display:flex;border-bottom:1px solid var(--line);flex:0 0 auto;background:var(--panel)}
-  .tabs button{flex:1;border:0;background:none;padding:7px 4px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim2);border-bottom:2px solid transparent}
-  .tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--amber);background:rgba(245,166,35,.06)}
-  .tabpane{overflow-y:auto;padding:9px;min-height:0;flex:1}
-  table.metrics{width:100%;border-collapse:collapse;font-size:11px}
-  table.metrics th{text-align:left;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim2);padding:4px 4px;border-bottom:1px solid var(--line)}
-  table.metrics td{padding:3px 4px;border-bottom:1px solid rgba(39,44,54,.6);font-family:var(--mono);font-size:11px}
-  table.metrics td:first-child{font-family:var(--sans);color:var(--dim)}
-  table.metrics td.n{text-align:right}
-  table.metrics td.up{color:var(--bad)} table.metrics td.down{color:var(--ok)}
-  .finding{display:flex;gap:6px;align-items:flex-start;padding:5px 6px;border:1px solid var(--line);border-radius:4px;margin-bottom:4px;font-size:11px;cursor:pointer}
-  .finding:hover{border-color:var(--line2);background:rgba(255,255,255,.02)}
-  .finding .ln{font-family:var(--mono);font-size:10px;color:var(--dim2);min-width:34px}
-  .finding .sev{width:6px;height:6px;border-radius:50%;margin-top:5px;flex:0 0 auto}
-  .dictrow{border-bottom:1px solid rgba(39,44,54,.6);padding:5px 2px}
-  .dictrow b{font-family:var(--mono);font-size:11.5px;color:var(--amber);margin-right:7px}
-  .dictrow span{font-size:11px;color:var(--dim)}
-  .job{border:1px solid var(--line);border-radius:4px;padding:6px 7px;margin-bottom:5px}
-  .job .jt{display:flex;justify-content:space-between;gap:8px;font-size:11.5px}
-  .job .jm{font-family:var(--mono);font-size:10px;color:var(--dim2);margin-top:3px}
-  .job .ja{display:flex;gap:4px;margin-top:5px}
-  .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line2);border-radius:5px;padding:7px 14px;font-size:11.5px;z-index:99;box-shadow:0 8px 30px rgba(0,0,0,.5)}
-  ::-webkit-scrollbar{width:10px;height:10px}
-  ::-webkit-scrollbar-track{background:var(--bg)}
-  ::-webkit-scrollbar-thumb{background:var(--line2);border-radius:6px}
-  @media (max-width:1100px){ main{grid-template-columns:280px minmax(0,1fr) 320px} }
-</style>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
@@ -146,7 +19,7 @@
   </div>
   <div id="badges" style="display:flex;gap:5px"></div>
   <div class="spacer"></div>
-  <select id="profiles" class="sel" title="Load a saved profile" style="width:150px"><option value="">— profiles —</option></select>
+  <select id="profiles" class="sel" title="Load a saved profile" style="width:150px"><option value="">— Profiles —</option></select>
   <button class="btn" id="btnOpen">Open file</button>
   <button class="btn" id="btnSave">Save job</button>
   <button class="btn pri" id="btnDownload">Download</button>
@@ -372,7 +245,7 @@ function explain(rec){
   }
   if (!parts.length) parts.push("Sets machine state");
   if (b.comments.length) parts.push("“" + b.comments.join(" ") + "”");
-  return parts.join(" — ");
+  return parts.join(" â€” ");
 }
 
 /* ---------------- section splitting ---------------- */
@@ -590,7 +463,7 @@ function applyIoBlocks(items, s){
     if (dropStart || dropEnd){
       out.push(Object.assign({}, items[i], {
         text: null,
-        notes: (items[i].notes || []).concat([dropStart ? "Removed — replaced by the startup block" : "Removed — replaced by the shutdown block"])
+        notes: (items[i].notes || []).concat([dropStart ? "Removed â€” replaced by the startup block" : "Removed â€” replaced by the shutdown block"])
       }));
     } else out.push(items[i]);
   }
@@ -624,7 +497,7 @@ function applyToolChanges(items, s){
       "M0 (Change to " + (t != null ? "T" + t : "the tool") + ", then press cycle start)"
     ];
     if (s.tc.restoreSpindle && it.rec.before.on && !spindleSoon(it.key)) lines.push("M3 S" + fmtNum(it.rec.speed));
-    out.push(Object.assign({}, it, { text: null, notes: (it.notes || []).concat(["Replaced — expanded into a manual tool change"]) }));
+    out.push(Object.assign({}, it, { text: null, notes: (it.notes || []).concat(["Replaced â€” expanded into a manual tool change"]) }));
     lines.forEach((line, i) => out.push({
       key: it.key + "-tc" + i, source: null, original: "", text: line, gen: true, notes: ["Added by the tool change sequence"]
     }));
@@ -640,10 +513,10 @@ function applyOffsets(items, s){
     if (it.text === null || it.gen || !it.rec) continue;
     if (it.rec.motion === null || !it.rec.moved) continue;
     if (it.rec.block.words.some((w) => w.letter === "G" && w.value === 53)){
-      it.notes = (it.notes || []).concat(["Offset skipped — machine coordinates (G53)"]); continue;
+      it.notes = (it.notes || []).concat(["Offset skipped â€” machine coordinates (G53)"]); continue;
     }
     if (it.rec.before.dist === "inc"){
-      it.notes = (it.notes || []).concat(["Offset skipped — incremental move"]); continue;
+      it.notes = (it.notes || []).concat(["Offset skipped â€” incremental move"]); continue;
     }
     let touched = false;
     const text = rebuild(it.rec, (w) => {
@@ -701,7 +574,7 @@ function applyCoolant(items, s){
     }
     const body = words.map((w) => w.letter + fmtNum(w.value)).join(" ");
     const cm = it.rec.block.comments.length ? " ; " + it.rec.block.comments.join(" ; ") : "";
-    if (!body.trim()){ it.text = null; it.notes = (it.notes || []).concat(["Removed — coolant only"]); continue; }
+    if (!body.trim()){ it.text = null; it.notes = (it.notes || []).concat(["Removed â€” coolant only"]); continue; }
     it.text = body + cm;
     it.notes = (it.notes || []).concat(["Coolant rewritten"]);
   }
@@ -734,13 +607,13 @@ function applyRapids(items, s){
     if (rapid){
       if (explicit === 1 || outMode !== 0){
         it.text = retag(r, 0);
-        it.notes = (it.notes || []).concat(["G1 → G0 — travel above safe Z " + fmtNum(safeZ)]);
+        it.notes = (it.notes || []).concat(["G1 â†’ G0 â€” travel above safe Z " + fmtNum(safeZ)]);
       }
       outMode = 0; continue;
     }
     if (r.motion === 1 && explicit !== 1 && outMode !== 1){
       it.text = retag(r, 1);
-      it.notes = (it.notes || []).concat(["G1 restored — drops below safe Z " + fmtNum(safeZ)]);
+      it.notes = (it.notes || []).concat(["G1 restored â€” drops below safe Z " + fmtNum(safeZ)]);
     }
     outMode = 1;
   }
@@ -846,8 +719,8 @@ function analyzeProgram(lines, settings){
     const setsDist = w.some((x) => x.letter === "G" && (x.value === 90 || x.value === 91));
 
     if (r.motion !== null && r.hasAxis){
-      if (!unitsSeen && !setsUnits) findings.push({ line, sev: "warning", code: "no-units", msg: "Motion before G20/G21 — units are unknown" });
-      if (!distSeen && !setsDist) findings.push({ line, sev: "warning", code: "no-distance-mode", msg: "Motion before G90/G91 — absolute or incremental is unknown" });
+      if (!unitsSeen && !setsUnits) findings.push({ line, sev: "warning", code: "no-units", msg: "Motion before G20/G21 â€” units are unknown" });
+      if (!distSeen && !setsDist) findings.push({ line, sev: "warning", code: "no-distance-mode", msg: "Motion before G90/G91 â€” absolute or incremental is unknown" });
     }
     if (setsUnits) unitsSeen = true;
     if (setsDist) distSeen = true;
@@ -892,7 +765,7 @@ function analyzeProgram(lines, settings){
     }
   });
 
-  if (!hasEnd) findings.push({ line: recs.length, sev: "warning", code: "no-end", msg: "No M2/M30 — the program never formally ends" });
+  if (!hasEnd) findings.push({ line: recs.length, sev: "warning", code: "no-end", msg: "No M2/M30 â€” the program never formally ends" });
   if (lastSpindleOn && lastSpindleOn === recs.length)
     findings.push({ line: lastSpindleOn, sev: "warning", code: "spindle-left-on", msg: "Program ends with the spindle still on" });
 
@@ -1014,11 +887,11 @@ function processGcode(rawText, settings, manual){
 
 /* ---------------- dictionary ---------------- */
 const DICTIONARY = [
-  ["G0", "Rapid move — the machine travels as fast as it can. Never use it to cut."],
+  ["G0", "Rapid move â€” the machine travels as fast as it can. Never use it to cut."],
   ["G1", "Linear move at the programmed feed rate. This is the cutting move."],
   ["G2", "Clockwise arc. Needs I/J (centre) or R (radius)."],
   ["G3", "Counter-clockwise arc. Needs I/J (centre) or R (radius)."],
-  ["G4", "Dwell — pause for a number of seconds (P)."],
+  ["G4", "Dwell â€” pause for a number of seconds (P)."],
   ["G10", "Set a coordinate system offset, e.g. G10 L20 P1 Z0 after probing."],
   ["G17", "Select the XY plane (the normal case for 3-axis work)."],
   ["G18", "Select the XZ plane."],
@@ -1027,37 +900,37 @@ const DICTIONARY = [
   ["G21", "All numbers are millimetres."],
   ["G28", "Go to the machine home position."],
   ["G28.1", "Set the machine home position to the current location."],
-  ["G38.2", "Probe move — stops when the probe touches, used for touch plates."],
+  ["G38.2", "Probe move â€” stops when the probe touches, used for touch plates."],
   ["G53", "Move in machine coordinates, ignoring work offsets. Use with care."],
-  ["G54", "Select work offset 1 (G55–G59 select 2–6)."],
+  ["G54", "Select work offset 1 (G55â€“G59 select 2â€“6)."],
   ["G80", "Cancel a canned cycle."],
-  ["G81–G89", "Canned drilling cycles. FluidNC does not support them — expand to G0/G1."],
-  ["G90", "Absolute distance mode — every number is a position."],
-  ["G91", "Incremental distance mode — every number is a distance from here."],
+  ["G81â€“G89", "Canned drilling cycles. FluidNC does not support them â€” expand to G0/G1."],
+  ["G90", "Absolute distance mode â€” every number is a position."],
+  ["G91", "Incremental distance mode â€” every number is a distance from here."],
   ["G90.1", "Arc centres given in absolute coordinates."],
   ["G92", "Shift the current coordinate system. Easy to leave behind by accident."],
   ["G92.1", "Cancel any G92 shift."],
   ["G94", "Feed rate is per minute."],
-  ["M0", "Programmed stop — the machine waits for cycle start."],
+  ["M0", "Programmed stop â€” the machine waits for cycle start."],
   ["M2", "End of program, spindle off, everything reset."],
   ["M3", "Spindle on, clockwise, at S speed."],
   ["M4", "Spindle on, counter-clockwise, at S speed."],
   ["M5", "Spindle stop."],
-  ["M6", "Tool change — on most hobby machines this needs a manual pause after it."],
+  ["M6", "Tool change â€” on most hobby machines this needs a manual pause after it."],
   ["M7", "Mist coolant on."],
   ["M8", "Flood coolant on."],
   ["M9", "Coolant off."],
   ["M30", "End of program and rewind."],
   ["M84", "Disable the stepper motors."],
-  ["F", "Feed rate — how fast the machine moves while cutting."],
-  ["S", "Spindle speed — how fast the cutter turns."],
+  ["F", "Feed rate â€” how fast the machine moves while cutting."],
+  ["S", "Spindle speed â€” how fast the cutter turns."],
   ["T", "Tool number, selected before an M6."]
 ];
 </script>
 
 <script id="ui">
 /* =========================================================================
-   UI — everything that touches the DOM.
+   UI â€” everything that touches the DOM.
    ========================================================================= */
 (function(){
   "use strict";
@@ -1084,7 +957,7 @@ const DICTIONARY = [
   }
   function saveJSON(k, v){
     try { localStorage.setItem(k, JSON.stringify(v)); return true; }
-    catch (e){ toast("Browser storage is full — that change was not saved."); return false; }
+    catch (e){ toast("Browser storage is full â€” that change was not saved."); return false; }
   }
   function $(id){ return document.getElementById(id); }
   function esc(s){
@@ -1157,7 +1030,8 @@ const DICTIONARY = [
   /* ---------- left panel ---------- */
   function sw(path, on, label){
     return '<div class="row"><span>' + esc(label) + "</span>" +
-      '<button class="sw" role="switch" data-sw="' + path + '" aria-checked="' + (on ? "true" : "false") + '" aria-label="' + esc(label) + '"></button></div>';
+      '<label class="switch" data-sw="' + path + '">' +
+        '<input type="checkbox" ' + (on ? 'checked' : '') + '>' + label + '</label></div>';
   }
   function num(label, path, val, step){
     return '<div class="row"><span>' + esc(label) + "</span>" +
@@ -1171,10 +1045,11 @@ const DICTIONARY = [
       }).join("") + "</select></div>";
   }
   function card(key, title, on, body, togglePath){
-    var closed = state.manual.cuts.collapsed["panel:" + key];
+    var collapsed = (state.manual && state.manual.cuts && state.manual.cuts.collapsed) || {};
+    var closed = Boolean(collapsed["panel:" + key]);
     return '<div class="card' + (closed ? " closed" : "") + '" data-card="' + key + '">' +
       '<div class="head">' +
-        '<div class="t" data-fold="' + key + '">' + (closed ? "▸" : "▾") + " " + esc(title) + "</div>" +
+        '<div class="t" data-fold="' + key + '"><span class="fold" aria-hidden="true">' + (closed ? "+" : "−") + '</span>' + esc(title) + '</div>' +
         (togglePath ? '<button class="sw" role="switch" data-sw="' + togglePath + '" aria-checked="' + (on ? "true" : "false") + '" aria-label="' + esc(title) + '"></button>' : "") +
       "</div>" +
       '<div class="body">' + body + "</div></div>";
@@ -1225,7 +1100,7 @@ const DICTIONARY = [
       sels("Mode", "coolantMode", s.coolantMode, [["off", "Force off (M9)"], ["mist", "Force mist (M7)"], ["flood", "Force flood (M8)"], ["remove", "Remove commands"], ["keep", "Leave alone"]]),
       "coolantEnabled");
 
-    html += card("off", "Coordinate offset", s.offsetsEnabled,
+    html += card("off", "Offsets", s.offsetsEnabled,
       num("Shift X", "offsetX", s.offsetX, 1) +
       num("Shift Y", "offsetY", s.offsetY, 1) +
       num("Shift Z", "offsetZ", s.offsetZ, 1) +
@@ -1295,15 +1170,15 @@ const DICTIONARY = [
       if (e.kind === "band"){
         var c = BAND[e.sec.colorIndex % BAND.length];
         html += '<div class="band" style="top:' + y + "px;" + c + '">' +
-          '<button data-band-fold="' + e.sec.id + '" title="Collapse">' + (e.collapsed ? "▸" : "▾") + "</button>" +
+          '<button data-band-fold="' + e.sec.id + '" title="Collapse">' + (e.collapsed ? "â–¸" : "â–¾") + "</button>" +
           '<span class="bt">' + esc(e.sec.title) + "</span>" +
-          (e.sec.seconds > 0 ? '<span class="bs">≈ ' + fmtDur(e.sec.seconds) + "</span>" : "") +
+          (e.sec.seconds > 0 ? '<span class="bs">â‰ˆ ' + fmtDur(e.sec.seconds) + "</span>" : "") +
           '<span class="bs">' + e.sec.keys.length + " lines</span>" +
           (e.sec.hidden ? '<span class="bs">hidden</span>' : "") +
-          '<button data-band-act="up:' + e.sec.id + '" title="Move up">↑</button>' +
-          '<button data-band-act="down:' + e.sec.id + '" title="Move down">↓</button>' +
-          '<button data-band-act="hide:' + e.sec.id + '" title="' + (e.sec.hidden ? "Show" : "Hide") + '">' + (e.sec.hidden ? "◉" : "◌") + "</button>" +
-          '<button data-band-act="del:' + e.sec.id + '" title="Delete section">✕</button>' +
+          '<button data-band-act="up:' + e.sec.id + '" title="Move up">â†‘</button>' +
+          '<button data-band-act="down:' + e.sec.id + '" title="Move down">â†“</button>' +
+          '<button data-band-act="hide:' + e.sec.id + '" title="' + (e.sec.hidden ? "Show" : "Hide") + '">' + (e.sec.hidden ? "â—‰" : "â—Œ") + "</button>" +
+          '<button data-band-act="del:' + e.sec.id + '" title="Delete section">âœ•</button>' +
           "</div>";
         continue;
       }
@@ -1316,7 +1191,7 @@ const DICTIONARY = [
           (r.severity ? '<span class="dot" style="background:' + (r.severity === "error" ? "#e0574f" : r.severity === "warning" ? "#e8a33d" : "#98a1b0") + '"></span>' : "") +
           (r.lineNo || "") + "</div>" +
         '<div class="cell ' + (r.removed ? "del" : "o") + '">' + esc(r.original) + "</div>" +
-        '<div class="cell ' + cls + '">' + (r.removed ? "— removed —" : esc(r.modified)) + "</div>" +
+        '<div class="cell ' + cls + '">' + (r.removed ? "â€” removed â€”" : esc(r.modified)) + "</div>" +
         (state.explain ? '<div class="cell" style="color:#98a1b0;font-size:11px;font-family:var(--sans)">' + esc(r.explain) + "</div>" : "") +
         "</div>";
     }
@@ -1348,7 +1223,7 @@ const DICTIONARY = [
     if (!sel.length){
       d.innerHTML = '<div class="note">' + (state.text
         ? "Click a line to rewrite it. Drag down the list to select a range, then delete, shift or revert it."
-        : "Open a file to begin. Everything runs in this browser — nothing is uploaded.") + "</div>";
+        : "Open a file to begin. Everything runs in this browser â€” nothing is uploaded.") + "</div>";
       $("detail").style.minHeight = "0";
       return;
     }
@@ -1365,7 +1240,7 @@ const DICTIONARY = [
     }
     var r = sel[0];
     d.innerHTML = '<div class="dh">' +
-      '<span class="k">line ' + (r.lineNo != null ? r.lineNo : "—") + (r.newLineNo ? " → " + r.newLineNo : "") + "</span>" +
+      '<span class="k">line ' + (r.lineNo != null ? r.lineNo : "â€”") + (r.newLineNo ? " â†’ " + r.newLineNo : "") + "</span>" +
       '<b style="font-size:11px">' + (r.removed ? "removed" : r.added ? "added" : r.changed ? "changed" : "unchanged") + "</b>" +
       '<span class="k" style="margin-left:auto">' + esc(r.original) + "</span></div>" +
       '<div class="gh"><textarea id="editbox" spellcheck="false">' + esc(r.removed ? (r.original || "") : r.modified) + "</textarea>" +
@@ -1375,7 +1250,7 @@ const DICTIONARY = [
         '<button class="btn sm" data-act="del-one">Delete</button>' +
         '<button class="btn sm" data-act="revert-one">Revert</button>' +
       "</div></div>" +
-      (r.notes.length ? '<div class="notes">' + esc(r.notes.join(" · ")) + "</div>" : "");
+      (r.notes.length ? '<div class="notes">' + esc(r.notes.join(" Â· ")) + "</div>" : "");
     var box = $("editbox");
     if (box){ box.style.height = "auto"; }
   }
@@ -1389,7 +1264,7 @@ const DICTIONARY = [
   }
 
   function metricRow(label, a, b, unit, invert){
-    var fmtv = function(v){ return typeof v === "number" ? (Math.round(v * 10) / 10).toLocaleString() + (unit || "") : (v || "—"); };
+    var fmtv = function(v){ return typeof v === "number" ? (Math.round(v * 10) / 10).toLocaleString() + (unit || "") : (v || "â€”"); };
     var cls = "n";
     if (typeof a === "number" && typeof b === "number" && a !== b){
       var worse = invert ? b < a : b > a;
@@ -1417,16 +1292,16 @@ const DICTIONARY = [
       metricRow("Arcs", b.arcs, a.arcs, "") +
       metricRow("Tool changes", b.toolChanges, a.toolChanges, "") +
       metricRow("Pauses", b.pauses, a.pauses, "") +
-      "<tr><td>Feed range</td><td class='n'>" + b.feedMin + "–" + b.feedMax + "</td><td class='n'>" + a.feedMin + "–" + a.feedMax + "</td></tr>" +
-      "<tr><td>Spindle range</td><td class='n'>" + b.spindleMin + "–" + b.spindleMax + "</td><td class='n'>" + a.spindleMin + "–" + a.spindleMax + "</td></tr>" +
+      "<tr><td>Feed range</td><td class='n'>" + b.feedMin + "â€“" + b.feedMax + "</td><td class='n'>" + a.feedMin + "â€“" + a.feedMax + "</td></tr>" +
+      "<tr><td>Spindle range</td><td class='n'>" + b.spindleMin + "â€“" + b.spindleMax + "</td><td class='n'>" + a.spindleMin + "â€“" + a.spindleMax + "</td></tr>" +
       "<tr><td>X extent</td><td class='n'>" + mm((b.maxX || 0) - (b.minX || 0)) + "</td><td class='n'>" + mm((a.maxX || 0) - (a.minX || 0)) + "</td></tr>" +
       "<tr><td>Y extent</td><td class='n'>" + mm((b.maxY || 0) - (b.minY || 0)) + "</td><td class='n'>" + mm((a.maxY || 0) - (a.minY || 0)) + "</td></tr>" +
-      "<tr><td>Z range</td><td class='n'>" + (b.minZ == null ? "—" : (Math.round(b.minZ * 10) / 10) + " → " + (Math.round(b.maxZ * 10) / 10)) + "</td><td class='n'>" + (a.minZ == null ? "—" : (Math.round(a.minZ * 10) / 10) + " → " + (Math.round(a.maxZ * 10) / 10)) + "</td></tr>" +
+      "<tr><td>Z range</td><td class='n'>" + (b.minZ == null ? "â€”" : (Math.round(b.minZ * 10) / 10) + " â†’ " + (Math.round(b.maxZ * 10) / 10)) + "</td><td class='n'>" + (a.minZ == null ? "â€”" : (Math.round(a.minZ * 10) / 10) + " â†’ " + (Math.round(a.maxZ * 10) / 10)) + "</td></tr>" +
       "</table>";
-    h += '<div class="note" style="margin-top:6px">Times are estimated from distance ÷ feed and distance ÷ rapid rate.</div>';
+    h += '<div class="note" style="margin-top:6px">Times are estimated from distance Ã· feed and distance Ã· rapid rate.</div>';
 
     h += '<div style="margin:12px 0 6px;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim2)">Findings in the processed file</div>';
-    if (!result.after.findings.length) h += '<div class="note">No findings — the processed file passes every enabled check.</div>';
+    if (!result.after.findings.length) h += '<div class="note">No findings â€” the processed file passes every enabled check.</div>';
     else h += result.after.findings.map(function(f){
       var col = f.sev === "error" ? "#e0574f" : f.sev === "warning" ? "#e8a33d" : "#98a1b0";
       return '<div class="finding" data-jump="' + f.line + '"><span class="ln">' + f.line + '</span>' +
@@ -1441,8 +1316,8 @@ const DICTIONARY = [
     var rows = DICTIONARY.filter(function(d){
       return !q || d[0].toLowerCase().indexOf(q) >= 0 || d[1].toLowerCase().indexOf(q) >= 0;
     });
-    return '<div class="search" style="width:100%;margin-bottom:7px"><span style="color:var(--dim2)">⌕</span>' +
-      '<input id="dictq" style="flex:1;width:auto" placeholder="Search commands…" value="' + esc(state.dictQ) + '"></div>' +
+    return '<div class="search" style="width:100%;margin-bottom:7px"><span style="color:var(--dim2)">âŒ•</span>' +
+      '<input id="dictq" style="flex:1;width:auto" placeholder="Search commandsâ€¦" value="' + esc(state.dictQ) + '"></div>' +
       (rows.length ? rows.map(function(d){
         return '<div class="dictrow"><b>' + esc(d[0]) + "</b><span>" + esc(d[1]) + "</span></div>";
       }).join("") : '<div class="note">Nothing matches that search.</div>');
@@ -1452,11 +1327,11 @@ const DICTIONARY = [
 
   function jobsHTML(){
     var jobs = getJobs();
-    var h = '<div class="note" style="margin-bottom:7px">Saved jobs live in this browser only — on this machine. Files are never uploaded.</div>';
+    var h = '<div class="note" style="margin-bottom:7px">Saved jobs live in this browser only â€” on this machine. Files are never uploaded.</div>';
     if (!jobs.length) return h + '<div class="note">No saved jobs yet. Use Save job in the header.</div>';
     h += jobs.map(function(j, i){
       return '<div class="job"><div class="jt"><b>' + esc(j.fileName) + "</b><span style='color:#6d7686;font-size:10px'>" + esc(j.date) + "</span></div>" +
-        '<div class="jm">' + j.lines + " lines · " + fmtDur(j.runtime) + " · " + j.errors + " err · " + j.warnings + " warn</div>" +
+        '<div class="jm">' + j.lines + " lines Â· " + fmtDur(j.runtime) + " Â· " + j.errors + " err Â· " + j.warnings + " warn</div>" +
         '<div class="ja"><button class="btn sm" data-job="load:' + i + '">Load</button>' +
         '<button class="btn sm" data-job="dl:' + i + '">Download</button>' +
         '<button class="btn sm" data-job="del:' + i + '">Delete</button></div></div>';
@@ -1561,7 +1436,7 @@ const DICTIONARY = [
       state.hist.length = 0; state.future.length = 0;
       recompute();
       $("scroller").scrollTop = 0;
-      toast(file.name + " loaded — " + (result.originalLines.length) + " lines");
+      toast(file.name + " loaded â€” " + (result.originalLines.length) + " lines");
     };
     reader.readAsText(file);
   }
@@ -1592,7 +1467,7 @@ const DICTIONARY = [
   function getProfiles(){ return loadJSON(LS.profiles) || []; }
   function renderProfiles(){
     var list = getProfiles();
-    $("profiles").innerHTML = '<option value="">— profiles —</option>' +
+    $("profiles").innerHTML = '<option value="">— Profiles —</option>' +
       list.map(function(p, i){ return '<option value="' + i + '">' + esc(p.name) + "</option>"; }).join("");
   }
 
@@ -1640,25 +1515,27 @@ const DICTIONARY = [
       if (flat.length) renderRows();
     });
 
+    /* Initialize Materialize Toggle switches */
+    var switches = $("left").querySelectorAll(".switch");
+    Array.prototype.forEach.call(switches, function(el){ el.Materialize.Toggle('init'); });
+
     /* left panel */
     $("left").addEventListener("click", function(e){
-      var swEl = e.target.closest("[data-sw]");
-      if (swEl){
-        var path = swEl.dataset.sw;
-        var cur = getPath(state.settings, path);
-        pushHistory();
-        setPath(state.settings, path, !cur);
-        swEl.setAttribute("aria-checked", cur ? "false" : "true");
-        var cardEl = swEl.closest(".card");
+      var sw = e.target.closest("[data-sw]");
+      if (sw){
+        var next = !getPath(state.settings, sw.dataset.sw);
+        setPath(state.settings, sw.dataset.sw, next);
         recompute();
-        if (cardEl && path === "ioEnabled") renderLeft();
+        renderLeft();
         return;
       }
       var fold = e.target.closest("[data-fold]");
       if (fold){
         var k = "panel:" + fold.dataset.fold;
-        var c = state.manual.cuts.collapsed;
-        c[k] = !c[k];
+        var c = (state.manual && state.manual.cuts && state.manual.cuts.collapsed) || {};
+        c[k] = !Boolean(c[k]);
+        if (!state.manual.cuts) state.manual.cuts = { order: [], hidden: {}, deleted: {}, inserts: [], collapsed: {} };
+        state.manual.cuts.collapsed = c;
         renderLeft();
         return;
       }
@@ -1803,7 +1680,7 @@ const DICTIONARY = [
       pushHistory();
       state.settings = Object.assign(defaultSettings(), p.config || {});
       recompute();
-      toast("Profile “" + p.name + "” loaded");
+      toast("Profile â€œ" + p.name + "â€ loaded");
     });
 
     /* drag & drop anywhere */
@@ -1889,7 +1766,7 @@ const DICTIONARY = [
       var r = recs[i];
       if (r.motion === 0 && r.moved && r.dxy > 1 && Math.abs(r.dz) < 0.001) levels.push(r.from.z);
     }
-    if (!levels.length){ toast("No free XY rapids found — set safe Z by hand."); return; }
+    if (!levels.length){ toast("No free XY rapids found â€” set safe Z by hand."); return; }
     var counts = {};
     levels.forEach(function(z){ counts[z] = (counts[z] || 0) + 1; });
     var best = null, n = 0;
@@ -1901,7 +1778,7 @@ const DICTIONARY = [
   }
 
   function saveProfile(){
-    var name = prompt("Name this profile (e.g. 3080 · FluidNC):", "");
+    var name = prompt("Name this profile (e.g. 3080 Â· FluidNC):", "");
     if (!name || !name.trim()) return;
     var list = getProfiles();
     var existing = list.findIndex(function(p){ return p.name === name.trim(); });
@@ -1924,6 +1801,12 @@ const DICTIONARY = [
   }
 
   /* ---------- boot ---------- */
+  // Initialize Materialize Checkboxes for toggle styling
+  (function(){
+    var switches = document.querySelectorAll(".sw input[type=checkbox]");
+    Array.prototype.forEach.call(switches, function(cb){ cb.Materialize.Checkbox.getInstance() || (cb.Materialize.Checkbox('init')); });
+  })();
+
   var saved = loadJSON(LS.settings);
   if (saved){
     state.settings = Object.assign(defaultSettings(), saved);
@@ -1940,3 +1823,4 @@ const DICTIONARY = [
 </script>
 </body>
 </html>
+
