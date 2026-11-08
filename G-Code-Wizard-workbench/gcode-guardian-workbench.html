@@ -19,7 +19,23 @@
   </div>
   <div id="badges" style="display:flex;gap:5px"></div>
   <div class="spacer"></div>
-  <select id="profiles" class="sel" title="Load a saved profile" style="width:150px"><option value="">— Profiles —</option></select>
+  <div class="profile-tools">
+    <select id="profiles" class="sel" title="Load a saved profile" style="width:150px"><option value="">— Profiles —</option></select>
+    <div class="profile-menu-wrap">
+      <button type="button" class="btn sm" id="profileMenuBtn" aria-expanded="false">Profile settings</button>
+      <div class="profile-menu hidden" id="profileMenu" role="menu" aria-label="Profile settings menu">
+        <div class="profile-menu-header">Processing modules</div>
+        <label class="profile-item"><input type="checkbox" data-profile-module="rapid"> Rapid moves</label>
+        <label class="profile-item"><input type="checkbox" data-profile-module="io"> Start &amp; stop blocks</label>
+        <label class="profile-item"><input type="checkbox" data-profile-module="over"> Feed &amp; speed</label>
+        <label class="profile-item"><input type="checkbox" data-profile-module="cool"> Coolant</label>
+        <label class="profile-item"><input type="checkbox" data-profile-module="off"> Offsets</label>
+        <label class="profile-item"><input type="checkbox" data-profile-module="tc"> Manual tool change</label>
+        <label class="profile-item"><input type="checkbox" data-profile-module="mach"> Machine limits</label>
+        <label class="profile-item"><input type="checkbox" data-profile-module="chk"> Checker rules</label>
+      </div>
+    </div>
+  </div>
   <button class="btn" id="btnOpen">Open file</button>
   <button class="btn" id="btnSave">Save job</button>
   <button class="btn pri" id="btnDownload">Download</button>
@@ -88,6 +104,7 @@ function defaultSettings(){
     overrideEnabled: true, feedFactor: 100, spindleFactor: 100, maxFeed: 0,
     coolantEnabled: false, coolantMode: "off",
     toolChangeEnabled: false,
+    processingModules: { rapid: true, io: true, over: true, cool: true, off: true, tc: true, mach: true, chk: true },
     tc: { x: 0, y: 0, clearanceZ: 10, restoreSpindle: true },
     machine: { rapidRate: 5000, envelopeX: 300, envelopeY: 800, minZ: -100, maxFeed: 6000 },
     checks: { spindle: false, feed: false, rapidZ: false, limits: false }
@@ -1055,22 +1072,43 @@ const DICTIONARY = [
       '<div class="body">' + body + "</div></div>";
   }
 
+  function defaultProfileModules(){
+    return { rapid: true, io: true, over: true, cool: true, off: true, tc: true, mach: true, chk: true };
+  }
+  function normalizeProfileModules(settings){
+    var def = defaultProfileModules();
+    var current = settings && settings.processingModules ? settings.processingModules : {};
+    var out = {};
+    Object.keys(def).forEach(function(k){ out[k] = current[k] !== undefined ? Boolean(current[k]) : def[k]; });
+    return out;
+  }
+  function renderProfileMenu(){
+    var modules = normalizeProfileModules(state.settings);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-profile-module]"), function(input){
+      input.checked = Boolean(modules[input.dataset.profileModule]);
+    });
+  }
+
   function renderLeft(){
     var s = state.settings;
     var html = "";
+    var modules = normalizeProfileModules(s);
     html += '<div class="card"><div class="head"><div class="t">Processing</div>' +
       '<button class="btn sm" id="saveProfile">Save profile</button></div>' +
       '<div class="body"><div class="note">Each box is one step. Switches rewrite the file immediately — the original on the left never changes.</div></div></div>';
 
-    html += card("rapid", "Rapid moves", s.rapidify,
+    if (modules.rapid){
+      html += card("rapid", "Rapid moves", s.rapidify,
       sw("rapidify", s.rapidify, "Enabled") +
       num("Safe Z (mm)", "safeZ", s.safeZ, 0.5) +
       num("Minimum length", "rapidMinLen", s.rapidMinLen, 1) +
       '<button class="btn sm" id="detectZ" style="align-self:flex-start">Auto-detect safe Z</button>' +
       '<div class="note">Moves that stay at or above safe Z become G0; anything that drops below is forced back to G1.</div>',
       "rapidify");
+    }
 
-    html += card("io", "Start &amp; stop blocks", s.ioEnabled,
+    if (modules.io){
+      html += card("io", "Start &amp; stop blocks", s.ioEnabled,
       sels("Start", "startMode", s.startMode, [["replace", "Replace"], ["add", "Add in front"], ["keep", "Keep original"]]) +
       '<textarea class="code" data-txt="startupCode">' + esc(s.startupCode) + "</textarea>" +
       sels("Detect start", "startDetect.mode", s.startDetect.mode, [["auto", "Automatic"], ["marker", "By marker"], ["count", "By line count"]]) +
@@ -1088,47 +1126,60 @@ const DICTIONARY = [
           ? num("Lines", "endDetect.count", s.endDetect.count, 1)
           : ""),
       "ioEnabled");
+    }
 
-    html += card("over", "Feed &amp; speed", s.overrideEnabled,
+    if (modules.over){
+      html += card("over", "Feed &amp; speed", s.overrideEnabled,
       num("Feed %", "feedFactor", s.feedFactor, 5) +
       num("Spindle %", "spindleFactor", s.spindleFactor, 5) +
       num("Cap feed at", "maxFeed", s.maxFeed, 100) +
       '<div class="note">100 % leaves every feed exactly as the CAM wrote it.</div>',
       "overrideEnabled");
+    }
 
-    html += card("cool", "Coolant", s.coolantEnabled,
+    if (modules.cool){
+      html += card("cool", "Coolant", s.coolantEnabled,
       sels("Mode", "coolantMode", s.coolantMode, [["off", "Force off (M9)"], ["mist", "Force mist (M7)"], ["flood", "Force flood (M8)"], ["remove", "Remove commands"], ["keep", "Leave alone"]]),
       "coolantEnabled");
+    }
 
-    html += card("off", "Offsets", s.offsetsEnabled,
+    if (modules.off){
+      html += card("off", "Offsets", s.offsetsEnabled,
       num("Shift X", "offsetX", s.offsetX, 1) +
       num("Shift Y", "offsetY", s.offsetY, 1) +
       num("Shift Z", "offsetZ", s.offsetZ, 1) +
       '<div class="note">Skipped on G53 moves and on incremental blocks.</div>',
       "offsetsEnabled");
+    }
 
-    html += card("tc", "Manual tool change", s.toolChangeEnabled,
+    if (modules.tc){
+      html += card("tc", "Manual tool change", s.toolChangeEnabled,
       num("Change X", "tc.x", s.tc.x, 1) +
       num("Change Y", "tc.y", s.tc.y, 1) +
       num("Clearance Z", "tc.clearanceZ", s.tc.clearanceZ, 1) +
       sw("tc.restoreSpindle", s.tc.restoreSpindle, "Restart spindle after") +
       '<div class="note">Every M6 becomes: retract, travel to the change position, spindle off, pause for the operator.</div>',
       "toolChangeEnabled");
+    }
 
-    html += card("mach", "Machine limits", true,
+    if (modules.mach){
+      html += card("mach", "Machine limits", true,
       num("Rapid rate (mm/min)", "machine.rapidRate", s.machine.rapidRate, 100) +
       num("Envelope X", "machine.envelopeX", s.machine.envelopeX, 10) +
       num("Envelope Y", "machine.envelopeY", s.machine.envelopeY, 10) +
       num("Minimum Z", "machine.minZ", s.machine.minZ, 1) +
       num("Max feed", "machine.maxFeed", s.machine.maxFeed, 100) +
       '<div class="note">Used for the time estimate and for the envelope checks.</div>');
+    }
 
-    html += card("chk", "Checker rules", true,
+    if (modules.chk){
+      html += card("chk", "Checker rules", true,
       sw("checks.spindle", s.checks.spindle, "Ignore spindle state") +
       sw("checks.feed", s.checks.feed, "Ignore missing feed") +
       sw("checks.rapidZ", s.checks.rapidZ, "Ignore rapids below safe Z") +
       sw("checks.limits", s.checks.limits, "Ignore machine limits") +
       '<div class="note">For machines with no spindle control, turn "Ignore spindle state" on and the header reads zero errors.</div>');
+    }
     $("left").innerHTML = html;
   }
 
@@ -1278,35 +1329,67 @@ const DICTIONARY = [
       return '<div class="note">No file loaded. Statistics and findings appear here once a file is open.</div>';
     }
     var b = result.before.stats, a = result.after.stats;
+    var touched = result.changeCount || 0;
+    var runtimeSaved = Math.max(0, Math.round((b.runtime || 0) - (a.runtime || 0)));
+    var errCount = result.after.findings.filter(function(f){ return f.sev === "error"; }).length;
+    var warnCount = result.after.findings.filter(function(f){ return f.sev === "warning"; }).length;
+    var noteCount = result.after.findings.filter(function(f){ return f.sev === "note"; }).length;
+    var fmtSecs = function(v){
+      var s = Math.max(0, Math.round(Number(v) || 0));
+      return s + "s";
+    };
+    var fmtRange = function(lo, hi){
+      if (!isFinite(lo) || !isFinite(hi)) return "—";
+      return (Math.round(lo * 10) / 10).toFixed(1) + " → " + (Math.round(hi * 10) / 10).toFixed(1);
+    };
+    var row = function(label, before, after, mode, beforeNum, afterNum){
+      var cls = "same";
+      var hasNums = isFinite(beforeNum) && isFinite(afterNum);
+      if (before !== after && hasNums){
+        if (mode === "lower") cls = afterNum < beforeNum ? "better" : "worse";
+        else if (mode === "higher") cls = afterNum > beforeNum ? "better" : "worse";
+      }
+      return '<tr><td>' + label + '</td><td class="n before">' + before + '<span class="arr">→</span></td><td class="n after ' + cls + '">' + after + "</td></tr>";
+    };
     var h = "";
-    h += '<div style="display:flex;gap:6px;margin-bottom:8px">' +
-      '<span class="pill ' + (result.errors ? "bad" : "ok") + '">' + result.errors + " errors</span>" +
-      '<span class="pill ' + (result.warnings ? "warn" : "") + '">' + result.warnings + " warnings</span>" +
-      '<span class="pill">' + result.notes + " notes</span></div>";
+    h += '<div class="stats-cards">' +
+      '<div class="stats-card"><div class="k">Lines touched</div><div class="v accent">' + touched + "</div></div>" +
+      '<div class="stats-card"><div class="k">Runtime</div><div class="v">' + fmtDur(a.runtime) + "</div></div>" +
+      '<div class="stats-card"><div class="k">Saved</div><div class="v ok">' + fmtSecs(runtimeSaved) + "</div></div>" +
+      "</div>";
     h += "<table class='metrics'><tr><th>Metric</th><th style='text-align:right'>Before</th><th style='text-align:right'>After</th></tr>" +
-      metricRow("Lines", b.lines, a.lines, "") +
-      metricRow("Runtime", fmtDur(b.runtime), fmtDur(a.runtime), "", true) +
-      "<tr><td>Cut distance</td><td class='n'>" + mm(b.cuts) + "</td><td class='n'>" + mm(a.cuts) + "</td></tr>" +
-      "<tr><td>Rapid distance</td><td class='n'>" + mm(b.rapid) + "</td><td class='n'>" + mm(a.rapid) + "</td></tr>" +
-      "<tr><td>Plunge distance</td><td class='n'>" + mm(b.plunge) + "</td><td class='n'>" + mm(a.plunge) + "</td></tr>" +
-      metricRow("Arcs", b.arcs, a.arcs, "") +
-      metricRow("Tool changes", b.toolChanges, a.toolChanges, "") +
-      metricRow("Pauses", b.pauses, a.pauses, "") +
-      "<tr><td>Feed range</td><td class='n'>" + b.feedMin + "â€“" + b.feedMax + "</td><td class='n'>" + a.feedMin + "â€“" + a.feedMax + "</td></tr>" +
-      "<tr><td>Spindle range</td><td class='n'>" + b.spindleMin + "â€“" + b.spindleMax + "</td><td class='n'>" + a.spindleMin + "â€“" + a.spindleMax + "</td></tr>" +
-      "<tr><td>X extent</td><td class='n'>" + mm((b.maxX || 0) - (b.minX || 0)) + "</td><td class='n'>" + mm((a.maxX || 0) - (a.minX || 0)) + "</td></tr>" +
-      "<tr><td>Y extent</td><td class='n'>" + mm((b.maxY || 0) - (b.minY || 0)) + "</td><td class='n'>" + mm((a.maxY || 0) - (a.minY || 0)) + "</td></tr>" +
-      "<tr><td>Z range</td><td class='n'>" + (b.minZ == null ? "â€”" : (Math.round(b.minZ * 10) / 10) + " â†’ " + (Math.round(b.maxZ * 10) / 10)) + "</td><td class='n'>" + (a.minZ == null ? "â€”" : (Math.round(a.minZ * 10) / 10) + " â†’ " + (Math.round(a.maxZ * 10) / 10)) + "</td></tr>" +
+      row("Lines", b.lines, a.lines, "same", b.lines, a.lines) +
+      row("Changed lines", 0, touched, "higher", 0, touched) +
+      row("Cutting distance", mm(b.cuts), mm(a.cuts), "lower", b.cuts, a.cuts) +
+      row("Rapid distance", mm(b.rapid), mm(a.rapid), "lower", b.rapid, a.rapid) +
+      row("Plunge distance", mm(b.plunge), mm(a.plunge), "lower", b.plunge, a.plunge) +
+      row("Total travel", mm(b.cuts + b.rapid), mm(a.cuts + a.rapid), "lower", b.cuts + b.rapid, a.cuts + a.rapid) +
+      row("Estimated runtime", fmtDur(b.runtime), fmtDur(a.runtime), "lower", b.runtime, a.runtime) +
+      row("Arcs", b.arcs, a.arcs, "same", b.arcs, a.arcs) +
+      row("Tool changes", b.toolChanges, a.toolChanges, "same", b.toolChanges, a.toolChanges) +
+      row("Feeds used", b.feedMin + " - " + b.feedMax, a.feedMin + " - " + a.feedMax, "same") +
+      row("Spindle speeds", b.spindleMin + " - " + b.spindleMax, a.spindleMin + " - " + a.spindleMax, "same") +
+      row("X range", fmtRange(b.minX, b.maxX), fmtRange(a.minX, a.maxX), "same") +
+      row("Y range", fmtRange(b.minY, b.maxY), fmtRange(a.minY, a.maxY), "same") +
+      row("Z range", fmtRange(b.minZ, b.maxZ), fmtRange(a.minZ, a.maxZ), "same") +
       "</table>";
-    h += '<div class="note" style="margin-top:6px">Times are estimated from distance Ã· feed and distance Ã· rapid rate.</div>';
+    h += '<div class="note stats-foot">Runtime is estimated from distance ÷ feed, with rapids at the configured rapid rate. Acceleration, tool change pauses and operator time are not included.</div>';
 
-    h += '<div style="margin:12px 0 6px;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim2)">Findings in the processed file</div>';
-    if (!result.after.findings.length) h += '<div class="note">No findings â€” the processed file passes every enabled check.</div>';
+    h += '<div class="checker-head"><b>Checker</b><span>' + errCount + " err · " + warnCount + " warn · " + noteCount + " notes</span></div>";
+    h += '<div class="checker-pills">' +
+      '<button type="button" class="checker-pill">⊗ ' + errCount + " Error</button>" +
+      '<button type="button" class="checker-pill">△ ' + warnCount + " Warning</button>" +
+      '<button type="button" class="checker-pill">○ ' + noteCount + " Note</button>" +
+      "</div>";
+    if (!result.after.findings.length) h += '<div class="note">No findings — the processed file passes every enabled check.</div>';
     else h += result.after.findings.map(function(f){
-      var col = f.sev === "error" ? "#e0574f" : f.sev === "warning" ? "#e8a33d" : "#98a1b0";
-      return '<div class="finding" data-jump="' + f.line + '"><span class="ln">' + f.line + '</span>' +
-        '<span class="sev" style="background:' + col + '"></span><span><b style="font-weight:600">' + esc(f.msg) +
-        '</b><br><span style="color:#6d7686;font-size:10px;font-family:var(--mono)">' + esc(f.code) + "</span></span></div>";
+      var sev = f.sev || "note";
+      var icon = sev === "error" ? "⊗" : sev === "warning" ? "△" : "○";
+      return '<div class="checker-item sev-' + sev + '">' +
+        '<div class="checker-row"><div class="checker-msg"><span class="checker-icon">' + icon + "</span>" + esc(f.msg) + "</div>" +
+        '<button type="button" class="btn sm checker-expand" data-jump="' + f.line + '">Expand</button></div>' +
+        '<div class="checker-meta">line ' + f.line + "</div>" +
+      "</div>";
     }).join("");
     return h;
   }
@@ -1469,6 +1552,7 @@ const DICTIONARY = [
     var list = getProfiles();
     $("profiles").innerHTML = '<option value="">— Profiles —</option>' +
       list.map(function(p, i){ return '<option value="' + i + '">' + esc(p.name) + "</option>"; }).join("");
+    renderProfileMenu();
   }
 
   /* ---------- events ---------- */
@@ -1553,6 +1637,30 @@ const DICTIONARY = [
       if (t.dataset.txt){ setPath(state.settings, t.dataset.txt, t.value); recomputeSoon(); }
       else if (t.dataset.txtIn){ setPath(state.settings, t.dataset.txtIn, t.value); recomputeSoon(); }
       else if (t.dataset.num){ setPath(state.settings, t.dataset.num, Number(t.value) || 0); recomputeSoon(); }
+    });
+
+    $("profileMenuBtn").addEventListener("click", function(e){
+      e.stopPropagation();
+      var menu = $("profileMenu");
+      var open = menu.classList.contains("hidden");
+      menu.classList.toggle("hidden");
+      $("profileMenuBtn").setAttribute("aria-expanded", String(open));
+    });
+
+    $("profileMenu").addEventListener("change", function(e){
+      var target = e.target;
+      if (!target || !target.dataset || !target.dataset.profileModule) return;
+      state.settings.processingModules = state.settings.processingModules || defaultProfileModules();
+      state.settings.processingModules[target.dataset.profileModule] = target.checked;
+      saveJSON(LS.settings, state.settings);
+      renderLeft();
+    });
+
+    document.addEventListener("click", function(e){
+      if (!e.target.closest("#profileMenu") && !e.target.closest("#profileMenuBtn")){
+        $("profileMenu").classList.add("hidden");
+        $("profileMenuBtn").setAttribute("aria-expanded", "false");
+      }
     });
 
     /* compare view */
@@ -1679,8 +1787,11 @@ const DICTIONARY = [
       if (!p) return;
       pushHistory();
       state.settings = Object.assign(defaultSettings(), p.config || {});
+      state.settings.processingModules = normalizeProfileModules(state.settings);
+      renderProfileMenu();
+      renderLeft();
       recompute();
-      toast("Profile â€œ" + p.name + "â€ loaded");
+      toast("Profile loaded: " + p.name);
     });
 
     /* drag & drop anywhere */
@@ -1782,7 +1893,9 @@ const DICTIONARY = [
     if (!name || !name.trim()) return;
     var list = getProfiles();
     var existing = list.findIndex(function(p){ return p.name === name.trim(); });
-    var entry = { name: name.trim(), config: JSON.parse(JSON.stringify(state.settings)) };
+    var config = JSON.parse(JSON.stringify(state.settings));
+    config.processingModules = normalizeProfileModules(state.settings);
+    var entry = { name: name.trim(), config: config };
     if (existing >= 0){
       if (!confirm("A profile with that name exists. Overwrite it?")) return;
       list[existing] = entry;
@@ -1810,11 +1923,15 @@ const DICTIONARY = [
   var saved = loadJSON(LS.settings);
   if (saved){
     state.settings = Object.assign(defaultSettings(), saved);
+    state.settings.processingModules = normalizeProfileModules(state.settings);
     state.settings.tc = Object.assign(defaultSettings().tc, saved.tc || {});
     state.settings.machine = Object.assign(defaultSettings().machine, saved.machine || {});
     state.settings.checks = Object.assign(defaultSettings().checks, saved.checks || {});
+  } else {
+    state.settings.processingModules = defaultProfileModules();
   }
   bind();
+  renderProfileMenu();
   renderProfiles();
   compute();
   render();
@@ -1823,4 +1940,3 @@ const DICTIONARY = [
 </script>
 </body>
 </html>
-
