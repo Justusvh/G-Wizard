@@ -965,6 +965,13 @@ const DICTIONARY = [
   };
   var result = null;
   var flat = [];
+  var ROW_H = 20;
+
+  function refreshRowHeight(){
+    var raw = getComputedStyle(document.documentElement).getPropertyValue("--row");
+    var n = parseFloat(raw);
+    ROW_H = isFinite(n) && n > 0 ? n : 20;
+  }
 
   function emptyManual(){
     return { edits: {}, inserts: [], moves: [], cuts: { order: [], hidden: {}, deleted: {}, inserts: [], collapsed: {} } };
@@ -1209,27 +1216,31 @@ const DICTIONARY = [
       $("spacer").innerHTML = "";
       return;
     }
-    $("spacer").style.height = (flat.length * 20) + "px";
+    $("spacer").style.height = (flat.length * ROW_H) + "px";
 
     var top = scroller.scrollTop, h = scroller.clientHeight;
-    var start = Math.max(0, Math.floor(top / 20) - 10);
-    var end = Math.min(flat.length, Math.ceil((top + h) / 20) + 10);
+    var start = Math.max(0, Math.floor(top / ROW_H) - 10);
+    var end = Math.min(flat.length, Math.ceil((top + h) / ROW_H) + 10);
     var html = "";
 
     for (var i = start; i < end; i++){
-      var e = flat[i], y = i * 20;
+      var e = flat[i], y = i * ROW_H;
       if (e.kind === "band"){
         var c = BAND[e.sec.colorIndex % BAND.length];
         html += '<div class="band" style="top:' + y + "px;" + c + '">' +
-          '<button data-band-fold="' + e.sec.id + '" title="Collapse">' + (e.collapsed ? "â–¸" : "â–¾") + "</button>" +
+          '<button class="band-toggle" data-band-fold="' + e.sec.id + '" title="Toggle section">' + (e.collapsed ? "&#9656;" : "&#9662;") + "</button>" +
           '<span class="bt">' + esc(e.sec.title) + "</span>" +
-          (e.sec.seconds > 0 ? '<span class="bs">â‰ˆ ' + fmtDur(e.sec.seconds) + "</span>" : "") +
-          '<span class="bs">' + e.sec.keys.length + " lines</span>" +
-          (e.sec.hidden ? '<span class="bs">hidden</span>' : "") +
-          '<button data-band-act="up:' + e.sec.id + '" title="Move up">â†‘</button>' +
-          '<button data-band-act="down:' + e.sec.id + '" title="Move down">â†“</button>' +
-          '<button data-band-act="hide:' + e.sec.id + '" title="' + (e.sec.hidden ? "Show" : "Hide") + '">' + (e.sec.hidden ? "â—‰" : "â—Œ") + "</button>" +
-          '<button data-band-act="del:' + e.sec.id + '" title="Delete section">âœ•</button>' +
+          '<div class="band-meta">' +
+            (e.sec.seconds > 0 ? '<span class="bs">~ ' + fmtDur(e.sec.seconds) + "</span>" : "") +
+            '<span class="bs">' + e.sec.keys.length + " lines</span>" +
+            (e.sec.hidden ? '<span class="bs">hidden</span>' : "") +
+          "</div>" +
+          '<div class="band-actions">' +
+            '<button data-band-act="up:' + e.sec.id + '" title="Move up">&#8593;</button>' +
+            '<button data-band-act="down:' + e.sec.id + '" title="Move down">&#8595;</button>' +
+            '<button data-band-act="hide:' + e.sec.id + '" title="' + (e.sec.hidden ? "Show" : "Hide") + '">' + (e.sec.hidden ? "Show" : "Hide") + "</button>" +
+            '<button data-band-act="del:' + e.sec.id + '" title="Delete section">&times;</button>' +
+          "</div>" +
           "</div>";
         continue;
       }
@@ -1833,7 +1844,7 @@ const DICTIONARY = [
   function jumpToLine(line){
     var idx = flat.findIndex(function(e){ return e.kind === "row" && e.row.newLineNo === line; });
     if (idx < 0) return;
-    $("scroller").scrollTop = Math.max(0, idx * 20 - $("scroller").clientHeight / 2);
+    $("scroller").scrollTop = Math.max(0, idx * ROW_H - $("scroller").clientHeight / 2);
     var key = flat[idx].row.key;
     state.sel.clear(); state.sel.add(key);
     softRender(); renderDetail();
@@ -1930,12 +1941,16 @@ const DICTIONARY = [
   } else {
     state.settings.processingModules = defaultProfileModules();
   }
+  refreshRowHeight();
   bind();
   renderProfileMenu();
   renderProfiles();
   compute();
   render();
-  window.addEventListener("resize", function(){ if (flat.length) renderRows(); });
+  window.addEventListener("resize", function(){
+    refreshRowHeight();
+    if (flat.length) renderRows();
+  });
 })();
 </script>
 </body>

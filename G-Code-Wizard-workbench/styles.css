@@ -19,7 +19,7 @@
   --violet: #9d7df0;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --row: 48px;
+  --row: 20px;
 }
 
 * {
@@ -603,7 +603,7 @@ textarea.code {
 .cell {
   font-family: var(--mono);
   font-size: 11.5px;
-  line-height: 20px;
+  line-height: var(--row);
   padding: 0 8px;
   white-space: pre;
   overflow: hidden;
@@ -662,7 +662,7 @@ textarea.code {
   position: absolute;
   left: 0;
   right: 0;
-  height: var(--row);
+  height: calc(var(--row) - 2px);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -689,17 +689,44 @@ textarea.code {
   opacity: 0.8;
 }
 
+.band .band-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  margin-left: auto;
+  margin-right: 4px;
+}
+
+.band .band-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .band button {
-  border: 0;
-  background: none;
-  padding: 1px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.16);
+  border-radius: 3px;
+  min-width: 20px;
+  height: 16px;
+  padding: 0 4px;
   color: inherit;
-  opacity: 0.75;
-  line-height: 0;
+  opacity: 0.9;
+  line-height: 1;
+  font-size: 10px;
 }
 
 .band button:hover {
   opacity: 1;
+  border-color: rgba(255, 255, 255, 0.35);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.band .band-toggle {
+  min-width: 18px;
+  width: 18px;
+  padding: 0;
 }
 
 .empty {
