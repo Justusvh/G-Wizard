@@ -254,11 +254,24 @@ function explain(rec){
     if (w.letter === "M" && w.value === 0) parts.push("pauses for the operator");
     if (w.letter === "M" && (w.value === 7 || w.value === 8)) parts.push("coolant on");
     if (w.letter === "M" && w.value === 9) parts.push("coolant off");
+    if (w.letter === "G" && w.value === 17) parts.push("selects XY plane");
+    if (w.letter === "G" && w.value === 18) parts.push("selects XZ plane");
+    if (w.letter === "G" && w.value === 19) parts.push("selects YZ plane");
+    if (w.letter === "G" && w.value === 20) parts.push("sets units to inches");
+    if (w.letter === "G" && w.value === 21) parts.push("sets units to millimetres");
     if (w.letter === "G" && w.value === 28) parts.push("goes home");
+    if (w.letter === "G" && w.value >= 54 && w.value <= 59) parts.push("selects work offset G" + w.value);
+    if (w.letter === "G" && w.value === 90) parts.push("sets absolute positioning");
+    if (w.letter === "G" && w.value === 91) parts.push("sets incremental positioning");
     if (w.letter === "G" && (w.value === 90.1)) parts.push("arcs use absolute centres");
+    if (w.letter === "G" && (w.value === 91.1)) parts.push("arcs use incremental centres");
+    if (w.letter === "G" && w.value === 94) parts.push("sets feed per minute mode");
     if (w.letter === "G" && w.value === 53) parts.push("machine coordinates");
+    if (w.letter === "F" && w.value != null) parts.push("sets feed rate to " + fmtNum(w.value));
+    if (w.letter === "S" && w.value != null) parts.push("sets spindle speed to " + fmtNum(w.value));
+    if (w.letter === "T" && w.value != null) parts.push("selects tool T" + fmtNum(w.value));
   }
-  if (!parts.length) parts.push("Sets machine state");
+  if (!parts.length) parts.push("Sets machine mode or control state");
   if (b.comments.length) parts.push("“" + b.comments.join(" ") + "”");
   return parts.join(" — ");
 }
@@ -918,11 +931,17 @@ const DICTIONARY = [
   ["G38.2", "Probe move — stops when the probe touches, used for touch plates."],
   ["G53", "Move in machine coordinates, ignoring work offsets. Use with care."],
   ["G54", "Select work offset 1 (G55–G59 select 2–6)."],
+  ["G55", "Select work offset 2."],
+  ["G56", "Select work offset 3."],
+  ["G57", "Select work offset 4."],
+  ["G58", "Select work offset 5."],
+  ["G59", "Select work offset 6."],
   ["G80", "Cancel a canned cycle."],
   ["G81–G89", "Canned drilling cycles. FluidNC does not support them — expand to G0/G1."],
   ["G90", "Absolute distance mode — every number is a position."],
   ["G91", "Incremental distance mode — every number is a distance from here."],
   ["G90.1", "Arc centres given in absolute coordinates."],
+  ["G91.1", "Arc centres given in incremental coordinates."],
   ["G92", "Shift the current coordinate system. Easy to leave behind by accident."],
   ["G92.1", "Cancel any G92 shift."],
   ["G94", "Feed rate is per minute."],
@@ -1056,7 +1075,7 @@ const DICTIONARY = [
   function sw(path, on, label){
     return '<div class="row"><span>' + esc(label) + "</span>" +
       '<label class="switch" data-sw="' + path + '">' +
-        '<input type="checkbox" ' + (on ? 'checked' : '') + '>' + label + '</label></div>';
+        '<input type="checkbox" aria-label="' + esc(label) + '" ' + (on ? 'checked' : '') + '></label></div>';
   }
   function num(label, path, val, step){
     return '<div class="row"><span>' + esc(label) + "</span>" +
@@ -1723,10 +1742,15 @@ const DICTIONARY = [
       var t = e.target;
       if (t.dataset.num){ setPath(state.settings, t.dataset.num, Number(t.value) || 0); recompute(); }
       else if (t.dataset.profileModule){
+        var keepMenuOpen = $("profileMenu") && !$("profileMenu").classList.contains("hidden");
         state.settings.processingModules = state.settings.processingModules || defaultProfileModules();
         state.settings.processingModules[t.dataset.profileModule] = t.checked;
         saveJSON(LS.settings, state.settings);
         renderLeft();
+        if (keepMenuOpen && $("profileMenu")){
+          $("profileMenu").classList.remove("hidden");
+          if ($("profileMenuBtn")) $("profileMenuBtn").setAttribute("aria-expanded", "true");
+        }
       }
       else if (t.dataset.sel){ setPath(state.settings, t.dataset.sel, t.value); recompute(); }
     });
