@@ -5,3 +5,19 @@ __pycache__/
 build/
 dist/
 *.spec.user
+# Compiled applications
+dist/
+dist_latest/
+build/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+
+# Temporary files
+*.log
