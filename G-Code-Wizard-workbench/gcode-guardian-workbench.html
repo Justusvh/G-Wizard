@@ -1136,12 +1136,12 @@ const DICTIONARY = [
         return '<option value="' + esc(v) + '"' + (String(val) === String(v) ? " selected" : "") + ">" + esc(t) + "</option>";
       }).join("") + "</select></div>";
   }
-  function card(key, title, on, body, togglePath){
+  function card(key, title, on, body, togglePath, tooltip){
     var collapsed = (state.manual && state.manual.cuts && state.manual.cuts.collapsed) || {};
     var closed = Boolean(collapsed["panel:" + key]);
     return '<div class="card' + (closed ? " closed" : "") + '" data-card="' + key + '">' +
       '<div class="head">' +
-        '<div class="t" data-fold="' + key + '"><span class="fold" aria-hidden="true">' + (closed ? "+" : "−") + '</span>' + esc(title) + '</div>' +
+        '<div class="t" data-fold="' + key + '"' + (tooltip ? ' title="' + esc(tooltip) + '"' : '') + '><span class="fold" aria-hidden="true">' + (closed ? "+" : "−") + '</span>' + esc(title) + '</div>' +
         (togglePath ? '<button class="sw" role="switch" data-sw="' + togglePath + '" aria-checked="' + (on ? "true" : "false") + '" aria-label="' + esc(title) + '"></button>' : "") +
       "</div>" +
       '<div class="body">' + body + "</div></div>";
@@ -1168,7 +1168,7 @@ const DICTIONARY = [
     var s = state.settings;
     var html = "";
     var modules = normalizeProfileModules(s);
-    html += '<div class="card"><div class="head"><div class="t">Processing</div>' +
+    html += '<div class="card"><div class="head"><div class="t" title="' + esc("Each box is one step. Switches rewrite the file immediately; the original on the left never changes.") + '">Processing</div>' +
       '<div class="profile-menu-wrap">' +
         '<button type="button" class="btn sm" id="profileMenuBtn" aria-expanded="false">Processing settings</button>' +
         '<div class="profile-menu hidden" id="profileMenu" role="menu" aria-label="Processing settings menu">' +
@@ -1183,16 +1183,14 @@ const DICTIONARY = [
           '<label class="profile-item"><input type="checkbox" data-profile-module="mach"> Machine limits</label>' +
           '<label class="profile-item"><input type="checkbox" data-profile-module="chk"> Checker rules</label>' +
         "</div>" +
-      "</div></div>" +
-      '<div class="body"><div class="note">Each box is one step. Switches rewrite the file immediately — the original on the left never changes.</div></div></div>';
+      "</div></div>";
 
     if (modules.rapid){
       html += card("rapid", "Rapid moves", s.rapidify,
-      sw("rapidify", s.rapidify, "Enabled") +
       num("Safe Z (mm)", "safeZ", s.safeZ, 0.5) +
-      '<button class="btn sm" id="detectZ" style="align-self:flex-start">Auto-detect safe Z</button>' +
-      '<div class="note">Moves that stay at or above safe Z become G0; anything that drops below is forced back to G1.</div>',
-      "rapidify");
+      '<button class="btn sm" id="detectZ" style="align-self:flex-start">Auto-detect safe Z</button>',
+      "rapidify",
+      "Moves that stay at or above safe Z become G0; anything that drops below is forced back to G1.");
     }
 
     if (modules.io){
@@ -1209,37 +1207,40 @@ const DICTIONARY = [
       (s.endDetect.mode === "count"
         ? num("Line number", "endDetect.count", s.endDetect.count, 1)
         : ""),
-      "ioEnabled");
+      "ioEnabled",
+      "Controls the generated startup and shutdown blocks and how their boundaries are detected.");
     }
 
     if (modules.over){
       html += card("over", "Feed &amp; speed", s.overrideEnabled,
       num("Feed %", "feedFactor", s.feedFactor, 5) +
       num("Spindle %", "spindleFactor", s.spindleFactor, 5) +
-      num("Cap feed at", "maxFeed", s.maxFeed, 100) +
-      '<div class="note">100 % leaves every feed exactly as the CAM wrote it.</div>',
-      "overrideEnabled");
+      num("Cap feed at", "maxFeed", s.maxFeed, 100),
+      "overrideEnabled",
+      "Scales feed and spindle values; 100 % leaves the original values unchanged.");
     }
 
     if (modules.cool){
       html += card("cool", "Coolant", s.coolantEnabled,
       sels("Mode", "coolantMode", s.coolantMode, [["off", "Force off (M9)"], ["mist", "Force mist (M7)"], ["flood", "Force flood (M8)"], ["remove", "Remove commands"], ["keep", "Leave alone"]]),
-      "coolantEnabled");
+      "coolantEnabled",
+      "Forces, removes, or preserves coolant commands throughout the program.");
     }
 
     if (modules.spn){
       html += card("spn", "Spindle", s.spindleEnabled,
       sels("Mode", "spindleMode", s.spindleMode, [["off", "Force off (M5)"], ["cw", "Force clockwise (M3)"], ["ccw", "Force counter-clockwise (M4)"], ["remove", "Remove commands"], ["keep", "Leave alone"]]),
-      "spindleEnabled");
+      "spindleEnabled",
+      "Forces, removes, or preserves spindle commands throughout the program.");
     }
 
     if (modules.off){
       html += card("off", "Offsets", s.offsetsEnabled,
       num("Shift X", "offsetX", s.offsetX, 1) +
       num("Shift Y", "offsetY", s.offsetY, 1) +
-      num("Shift Z", "offsetZ", s.offsetZ, 1) +
-      '<div class="note">Skipped on G53 moves and on incremental blocks.</div>',
-      "offsetsEnabled");
+      num("Shift Z", "offsetZ", s.offsetZ, 1),
+      "offsetsEnabled",
+      "Shifts absolute coordinates. Offsets are skipped on G53 moves and incremental blocks.");
     }
 
     if (modules.tc){
@@ -1247,9 +1248,9 @@ const DICTIONARY = [
       num("Change X", "tc.x", s.tc.x, 1) +
       num("Change Y", "tc.y", s.tc.y, 1) +
       num("Clearance Z", "tc.clearanceZ", s.tc.clearanceZ, 1) +
-      sw("tc.restoreSpindle", s.tc.restoreSpindle, "Restart spindle after") +
-      '<div class="note">Every M6 becomes: retract, travel to the change position, spindle off, pause for the operator.</div>',
-      "toolChangeEnabled");
+      sw("tc.restoreSpindle", s.tc.restoreSpindle, "Restart spindle after"),
+      "toolChangeEnabled",
+      "Every M6 becomes a retract, travel to the change position, spindle stop, and operator pause.");
     }
 
     if (modules.mach){
@@ -1258,8 +1259,9 @@ const DICTIONARY = [
       num("Envelope X", "machine.envelopeX", s.machine.envelopeX, 10) +
       num("Envelope Y", "machine.envelopeY", s.machine.envelopeY, 10) +
       num("Minimum Z", "machine.minZ", s.machine.minZ, 1) +
-      num("Max feed", "machine.maxFeed", s.machine.maxFeed, 100) +
-      '<div class="note">Used for the time estimate and for the envelope checks.</div>');
+      num("Max feed", "machine.maxFeed", s.machine.maxFeed, 100),
+      null,
+      "Machine values are used for runtime estimates and safety checks.");
     }
 
     if (modules.chk){
@@ -1267,8 +1269,9 @@ const DICTIONARY = [
       sw("checks.spindle", s.checks.spindle, "Ignore spindle state") +
       sw("checks.feed", s.checks.feed, "Ignore missing feed") +
       sw("checks.rapidZ", s.checks.rapidZ, "Ignore rapids below safe Z") +
-      sw("checks.limits", s.checks.limits, "Ignore machine limits") +
-      '<div class="note">For machines with no spindle control, turn "Ignore spindle state" on and the header reads zero errors.</div>');
+      sw("checks.limits", s.checks.limits, "Ignore machine limits"),
+      null,
+      "Choose which checker validations to ignore. This does not alter processing.");
     }
     $("left").innerHTML = html;
     renderProfileMenu();
