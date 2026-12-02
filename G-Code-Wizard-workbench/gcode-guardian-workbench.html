@@ -1598,6 +1598,7 @@ const DICTIONARY = [
   function saveJob(){
     if (!result || !result.modifiedText){ toast("Load a file first."); return; }
     var jobs = getJobs();
+    var fileName = String(state.fileName || "");
     var pSel = $("profilesSelect");
     var pName = "profile";
     if (pSel){
@@ -1606,7 +1607,7 @@ const DICTIONARY = [
       if (opt && opt.value !== "") pName = String(opt.text || "profile");
     }
     var job = {
-      fileName: state.fileName, date: new Date().toLocaleString(), text: result.modifiedText,
+      fileName: fileName, date: new Date().toLocaleString(), text: result.modifiedText,
       lines: result.modifiedLines.length, runtime: result.after.stats.runtime,
       errors: result.errors, warnings: result.warnings,
       changes: result.changeCount || 0,
@@ -1615,9 +1616,21 @@ const DICTIONARY = [
       originalText: state.text || "",
       originalName: state.originalName || "original.nc"
     };
+    var findName = fileName.trim().toLowerCase();
+    var matchIndex = jobs.findIndex(function(j){
+      return String((j && j.fileName) || "").trim().toLowerCase() === findName;
+    });
+    if (matchIndex >= 0){
+      var shownName = fileName.trim() || "this name";
+      if (!confirm('A saved job named "' + shownName + '" already exists. Overwrite it?')){
+        toast("Save canceled.");
+        return;
+      }
+      jobs.splice(matchIndex, 1);
+    }
     jobs.unshift(job);
     while (jobs.length > MAX_JOBS) jobs.pop();
-    if (saveJSON(LS.jobs, jobs)) toast("Job saved in this browser");
+    if (saveJSON(LS.jobs, jobs)) toast(matchIndex >= 0 ? "Job overwritten in this browser" : "Job saved in this browser");
     renderPane();
   }
 
@@ -2058,6 +2071,50 @@ const DICTIONARY = [
     return insertAfterKey(last ? last.key : null, text);
   }
 
+  function buildLine(words, comments){
+    var body = words.map(function(w){
+      return w.letter + (w.value == null ? "" : fmtNum(w.value));
+    }).join(" ");
+    var cm = comments && comments.length ? " ; " + comments.join(" ; ") : "";
+    return (body + cm).trim();
+  }
+
+  function findLastWordValueBefore(line, letter){
+    var lines = (result && result.modifiedLines) || [];
+    var upto = Math.min(lines.length, Math.max(0, Number(line) - 1));
+    var last = null;
+    for (var i = 0; i < upto; i++){
+      var b = parseBlock(lines[i]);
+      for (var j = 0; j < b.words.length; j++){
+        var w = b.words[j];
+        if (w.letter === letter && w.value != null) last = Number(w.value);
+      }
+    }
+    return last;
+  }
+
+  function suggestedFeed(line){
+    var last = findLastWordValueBefore(line, "F");
+    if (isFinite(last) && last > 0) return last;
+    var maxFeed = Number(getPath(state.settings, "machine.maxFeed")) || 0;
+    if (maxFeed > 0) return Math.max(1, Math.round(maxFeed * 0.5));
+    return 500;
+  }
+
+  function replaceWordValues(lineText, letter, updater){
+    var b = parseBlock(lineText);
+    var changed = false;
+    var words = b.words.map(function(w){
+      if (w.letter !== letter) return w;
+      var nextValue = updater(w.value);
+      if (nextValue == null || !isFinite(nextValue)) return w;
+      var nv = Number(nextValue);
+      if (w.value !== nv) changed = true;
+      return { letter: w.letter, value: nv };
+    });
+    return { changed: changed, line: buildLine(words, b.comments), block: b };
+  }
+
   function autoFixFinding(i){
     if (!result || !result.after || !result.after.findings) return;
     var f = result.after.findings[i];
@@ -2080,46 +2137,110 @@ const DICTIONARY = [
       return;
     }
     if (f.code === "no-spindle"){
-      if (!getPath(state.settings, "checks.spindle")){
-        setPath(state.settings, "checks.spindle", true);
-        saveJSON(LS.settings, state.settings);
-        renderLeft();
-        recompute();
-      }
-      toast('Enabled "Ignore spindle state".');
+      var curSpindle = row ? parseBlock(lineText).words.find(function(w){ return w.letter === "S" && w.value != null && w.value > 0; }) : null;
+      var lastSpindle = findLastWordValueBefore(f.line, "S");
+      var s = curSpindle ? Number(curSpindle.value) : (isFinite(lastSpindle) && lastSpindle > 0 ? lastSpindle : null);
+      var spindleLine = s ? ("M3 S" + fmtNum(s)) : "M3";
+      if (insertBeforeLine(Number(f.line), spindleLine)) toast("Inserted spindle start before this cut.");
+      else toast("A spindle start line is already present here.");
       jumpToFinding(i);
       return;
     }
     if (f.code === "no-feed"){
-      if (!getPath(state.settings, "checks.feed")){
-        setPath(state.settings, "checks.feed", true);
-        saveJSON(LS.settings, state.settings);
-        renderLeft();
-        recompute();
+      var feedVal = suggestedFeed(f.line);
+      if (row){
+        var feedFix = replaceWordValues(lineText, "F", function(v){ return (v == null || v > 0) ? null : feedVal; });
+        if (feedFix.changed){
+          setEdit(row.key, feedFix.line);
+          toast("Updated zero feed value on this line.");
+          jumpToFinding(i);
+          return;
+        }
       }
-      toast('Enabled "Ignore missing feed".');
+      if (insertBeforeLine(Number(f.line), "F" + fmtNum(feedVal))) toast("Inserted feed rate before this cut.");
+      else toast("A feed rate line is already present here.");
       jumpToFinding(i);
       return;
     }
     if (f.code === "rapid-below-safe"){
-      if (!getPath(state.settings, "checks.rapidZ")){
-        setPath(state.settings, "checks.rapidZ", true);
-        saveJSON(LS.settings, state.settings);
-        renderLeft();
-        recompute();
+      var safe = Number(getPath(state.settings, "safeZ"));
+      if (!isFinite(safe)){ toast("Set a valid Safe Z first."); jumpToFinding(i); return; }
+      if (row){
+        var rapidFix = replaceWordValues(lineText, "Z", function(v){ return (v != null && v < safe) ? safe : null; });
+        if (rapidFix.changed){
+          setEdit(row.key, rapidFix.line);
+          toast("Raised this rapid to Safe Z.");
+          jumpToFinding(i);
+          return;
+        }
       }
-      toast('Enabled "Ignore rapids below safe Z".');
+      if (insertBeforeLine(Number(f.line), "G0 Z" + fmtNum(safe))) toast("Inserted a Safe Z retract before this rapid.");
+      else toast("A Safe Z retract is already present here.");
       jumpToFinding(i);
       return;
     }
-    if (f.code === "feed-over-max" || f.code === "below-min-z" || f.code === "outside-envelope"){
-      if (!getPath(state.settings, "checks.limits")){
-        setPath(state.settings, "checks.limits", true);
-        saveJSON(LS.settings, state.settings);
-        renderLeft();
-        recompute();
+    if (f.code === "feed-over-max"){
+      var maxFeed = Number(getPath(state.settings, "machine.maxFeed")) || 0;
+      if (!(maxFeed > 0)){ toast("Set a machine max feed first."); jumpToFinding(i); return; }
+      if (row){
+        var overFix = replaceWordValues(lineText, "F", function(v){ return (v != null && v > maxFeed) ? maxFeed : null; });
+        if (overFix.changed){
+          setEdit(row.key, overFix.line);
+          toast("Limited feed to the machine maximum.");
+          jumpToFinding(i);
+          return;
+        }
       }
-      toast('Enabled "Ignore machine limits".');
+      if (insertBeforeLine(Number(f.line), "F" + fmtNum(maxFeed))) toast("Inserted max feed before this line.");
+      else toast("No automatic feed change was needed.");
+      jumpToFinding(i);
+      return;
+    }
+    if (f.code === "below-min-z"){
+      var minZ = Number(getPath(state.settings, "machine.minZ"));
+      if (!isFinite(minZ)){ toast("Set a machine minimum Z first."); jumpToFinding(i); return; }
+      if (row){
+        var minFix = replaceWordValues(lineText, "Z", function(v){ return (v != null && v < minZ) ? minZ : null; });
+        if (minFix.changed){
+          setEdit(row.key, minFix.line);
+          toast("Raised Z to the machine minimum.");
+          jumpToFinding(i);
+          return;
+        }
+      }
+      if (insertBeforeLine(Number(f.line), "G0 Z" + fmtNum(minZ))) toast("Inserted a minimum-Z retract before this line.");
+      else toast("No automatic Z change was needed.");
+      jumpToFinding(i);
+      return;
+    }
+    if (f.code === "outside-envelope"){
+      var ex = Number(getPath(state.settings, "machine.envelopeX")) || 0;
+      var ey = Number(getPath(state.settings, "machine.envelopeY")) || 0;
+      if (!(ex > 0 || ey > 0)){ toast("Set machine envelope limits first."); jumpToFinding(i); return; }
+      if (row){
+        var bxy = parseBlock(lineText);
+        var wantX = /X outside/i.test(f.msg || "");
+        var wantY = /Y outside/i.test(f.msg || "");
+        var changed = false;
+        var words = bxy.words.map(function(w){
+          if (w.letter === "X" && w.value != null && ex > 0 && (!wantY || wantX)){
+            var nx = Math.max(-ex, Math.min(ex, Number(w.value)));
+            if (nx !== w.value){ changed = true; return { letter: "X", value: nx }; }
+          }
+          if (w.letter === "Y" && w.value != null && ey > 0 && (!wantX || wantY)){
+            var ny = Math.max(-ey, Math.min(ey, Number(w.value)));
+            if (ny !== w.value){ changed = true; return { letter: "Y", value: ny }; }
+          }
+          return w;
+        });
+        if (changed){
+          setEdit(row.key, buildLine(words, bxy.comments));
+          toast("Clamped coordinates to the machine envelope.");
+          jumpToFinding(i);
+          return;
+        }
+      }
+      toast("No safe one-click envelope rewrite was found. Please review this line.");
       jumpToFinding(i);
       return;
     }

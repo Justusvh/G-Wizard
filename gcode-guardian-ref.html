@@ -327,7 +327,7 @@ output mode = feed</code></pre>
     <tr><td><code>g92-shift</code></td><td class="tag.n">note</td><td>G92 shifts coordinate system (often left behind)</td></tr>
   </table>
 
-  <p class="note">Selecting a finding jumps to the referenced line and highlights the linked setting field when one applies (for example Safe Z or machine limits). Each finding also has a <b>Fix it</b> button that applies an automatic fix where safe.</p>
+  <p class="note">Selecting a finding jumps to the referenced line and highlights the linked setting field when one applies (for example Safe Z or machine limits). Each finding also has a <b>Fix it</b> button that applies an automatic code fix (insert/edit G-code) where safe, without changing checker rules.</p>
   <p class="note">Errors block "clean" sign-off. Warnings do not.</p>
 </section>
 
@@ -399,7 +399,7 @@ output mode = feed</code></pre>
   <ul>
     <li><code>gg.settings.v1</code> — Live settings object, updated on every change.</li>
     <li><code>gg.profiles.v1</code> — Array of <code>{ name, config }</code></li>
-    <li><code>gg.jobs.v1</code> — Up to 12 job summaries (oldest dropped first)</li>
+    <li><code>gg.jobs.v1</code> — Up to 12 job summaries (oldest dropped first); saving with an existing job name asks for confirmation, then overwrites that job.</li>
   </ul>
 
   <p class="note"><strong>Storage limits.</strong> Browser localStorage provides ~5 MB per origin. Writes are wrapped so quota shows a message instead of failing silently. Job list caps at 12 entries.</p>
