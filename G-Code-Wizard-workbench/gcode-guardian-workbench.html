@@ -14,28 +14,13 @@
     <div><b>G-Code Guardian</b><small>offline workbench</small></div>
   </div>
   <div class="sep"></div>
+  <button class="btn" id="btnOpen">Open file</button>
+  <button class="btn" id="btnSave">Save job</button>
   <div style="display:flex;align-items:center;gap:6px">
     <input id="fname" value="" placeholder="no file loaded" aria-label="File name">
   </div>
   <div id="badges" style="display:flex;gap:5px"></div>
   <div class="spacer"></div>
-  <div class="profile-tools">
-    <div class="profile-menu-wrap">
-      <button type="button" class="btn" id="profilesBtn" aria-expanded="false">Profiles</button>
-      <div class="profile-menu hidden" id="profilesPanel" role="menu" aria-label="Profiles menu">
-        <div class="profile-menu-header">Profiles</div>
-        <div class="row"><span>Profile</span><select id="profilesSelect" class="sel"><option value="">Create new profile</option></select></div>
-        <div class="row"><span>Name</span><input type="text" id="profilesName" class="inp" placeholder="e.g. 3080 · FluidNC"></div>
-        <div class="save-profile-actions">
-          <button class="btn sm" id="profilesLoad">Load</button>
-          <button class="btn sm pri" id="profilesSave">Save</button>
-          <button class="btn sm" id="profilesDelete">Delete</button>
-        </div>
-      </div>
-    </div>
-  </div>
-  <button class="btn" id="btnOpen">Open file</button>
-  <button class="btn" id="btnSave">Save job</button>
   <button class="btn pri" id="btnDownload">Download</button>
   <input type="file" id="file" accept=".nc,.gcode,.tap,.ngc,.txt,.gc,text/plain" hidden>
 </header>
@@ -439,9 +424,9 @@ function detectStartupEnd(recs, s){
   const d = s.startDetect || {};
   const n = recs.length;
   if (d.mode === "count"){
-    const line = Math.round(Number(d.count) || 0);
-    if (line <= 0) return 0;
-    return Math.min(n, line - 1);
+    const count = Math.round(Number(d.count) || 0);
+    if (count <= 0) return 0;
+    return Math.min(n, count);
   }
   let end = leadingCommentsEnd(recs);
   const limit = Math.min(n, end + 40);
@@ -459,9 +444,9 @@ function detectShutdownStart(recs, s){
   const d = s.endDetect || {};
   const n = recs.length;
   if (d.mode === "count"){
-    const line = Math.round(Number(d.count) || 0);
-    if (line <= 0) return n;
-    return Math.min(n, line - 1);
+    const count = Math.round(Number(d.count) || 0);
+    if (count <= 0) return n;
+    return Math.max(0, n - Math.min(n, count));
   }
   let start = n;
   const floor = Math.max(0, n - 15);
@@ -884,8 +869,8 @@ function processGcode(rawText, settings, manual){
   s.endDetect = Object.assign(defaultSettings().endDetect, (settings && settings.endDetect) || {});
   if (s.startDetect.mode !== "auto" && s.startDetect.mode !== "count") s.startDetect.mode = "auto";
   if (s.endDetect.mode !== "auto" && s.endDetect.mode !== "count") s.endDetect.mode = "auto";
-  s.startDetect.count = Math.max(1, Math.round(Number(s.startDetect.count) || 1));
-  s.endDetect.count = Math.max(1, Math.round(Number(s.endDetect.count) || 1));
+  s.startDetect.count = Math.max(0, Math.round(Number(s.startDetect.count) || 0));
+  s.endDetect.count = Math.max(0, Math.round(Number(s.endDetect.count) || 0));
   s.tc = Object.assign(defaultSettings().tc, (settings && settings.tc) || {});
   s.machine = Object.assign(defaultSettings().machine, (settings && settings.machine) || {});
   s.checks = Object.assign(defaultSettings().checks, (settings && settings.checks) || {});
@@ -1031,7 +1016,8 @@ const DICTIONARY = [
     sel: new Set(), anchorKey: null, drag: false,
     filter: "all", query: "", explain: true, tab: "stats",
     dictQ: "", activeFinding: null,
-    hist: [], future: []
+    hist: [], future: [],
+    compareCols: { plain: null, explain: null }
   };
   var result = null;
   var flat = [];
@@ -1060,8 +1046,8 @@ const DICTIONARY = [
     settings.endDetect = Object.assign(defaultSettings().endDetect, saved.endDetect || {});
     if (settings.startDetect.mode !== "auto" && settings.startDetect.mode !== "count") settings.startDetect.mode = "auto";
     if (settings.endDetect.mode !== "auto" && settings.endDetect.mode !== "count") settings.endDetect.mode = "auto";
-    settings.startDetect.count = Math.max(1, Math.round(Number(settings.startDetect.count) || 1));
-    settings.endDetect.count = Math.max(1, Math.round(Number(settings.endDetect.count) || 1));
+    settings.startDetect.count = Math.max(0, Math.round(Number(settings.startDetect.count) || 0));
+    settings.endDetect.count = Math.max(0, Math.round(Number(settings.endDetect.count) || 0));
     return settings;
   }
   function normalizedManual(value){
@@ -1174,9 +1160,10 @@ const DICTIONARY = [
       '<label class="switch" data-sw="' + path + '">' +
         '<input type="checkbox" aria-label="' + esc(label) + '" ' + (on ? 'checked' : '') + '></label></div>';
   }
-  function num(label, path, val, step){
+  function num(label, path, val, step, min){
+    var minAttr = min == null ? "" : ' min="' + esc(min) + '"';
     return '<div class="row"><span>' + esc(label) + "</span>" +
-      '<input type="number" step="' + (step || 1) + '" data-num="' + path + '" value="' + esc(val) + '"></div>';
+      '<input type="number"' + minAttr + ' step="' + (step || 1) + '" data-num="' + path + '" value="' + esc(val) + '"></div>';
   }
   function sels(label, path, val, opts){
     return '<div class="row"><span>' + esc(label) + "</span><select data-sel=\"" + path + '">' +
@@ -1246,6 +1233,14 @@ const DICTIONARY = [
       '<div class="profile-menu-wrap">' +
         '<button type="button" class="btn sm" id="profileMenuBtn" aria-expanded="false">Processing settings</button>' +
         '<div class="profile-menu hidden" id="profileMenu" role="menu" aria-label="Processing settings menu">' +
+          '<div class="profile-menu-header">Processing profile</div>' +
+          '<div class="row profile-row"><span>Profile</span><select id="profilesSelect" class="sel"><option value="">Create new profile</option></select></div>' +
+          '<div class="row profile-row"><span>Name</span><input type="text" id="profilesName" class="inp" placeholder="e.g. 3080 · FluidNC"></div>' +
+          '<div class="save-profile-actions">' +
+            '<button class="btn sm" id="profilesLoad">Load</button>' +
+            '<button class="btn sm pri" id="profilesSave">Save</button>' +
+            '<button class="btn sm" id="profilesDelete">Delete</button>' +
+          "</div>" +
           '<div class="profile-menu-header profile-menu-columns"><span>Processing modules</span><span>Show</span><span>On</span></div>' +
           profileModuleItem("rapid", "Rapid moves") +
           profileModuleItem("io", "Start & stop blocks") +
@@ -1262,7 +1257,12 @@ const DICTIONARY = [
     if (modules.rapid){
       html += card("rapid", "Rapid moves", s.rapidify,
       num("Safe Z (mm)", "safeZ", s.safeZ, 0.5) +
-      '<button class="btn sm" id="detectZ" style="align-self:flex-start">Auto-detect safe Z</button>',
+      '<div class="row"><span></span><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">' +
+        '<button class="btn sm" id="detectZ">Auto-detect safe Z</button>' +
+        '<button class="btn sm" data-safez-preset="1">1</button>' +
+        '<button class="btn sm" data-safez-preset="2">2</button>' +
+        '<button class="btn sm" data-safez-preset="5">5</button>' +
+      "</div></div>",
       "rapidify",
       "Moves that stay at or above safe Z become G0; anything that drops below is forced back to G1.");
     }
@@ -1271,15 +1271,15 @@ const DICTIONARY = [
       html += card("io", "Start & stop blocks", s.ioEnabled,
       sels("Start block", "startMode", s.startMode, [["replace", "Replace"], ["add", "Add in front"], ["keep", "Keep original"]]) +
       '<textarea class="code" data-txt="startupCode">' + esc(s.startupCode) + "</textarea>" +
-      sels("Detect start", "startDetect.mode", s.startDetect.mode, [["auto", "Automatic"], ["count", "By line number"]]) +
+      sels("Detect start", "startDetect.mode", s.startDetect.mode, [["auto", "Automatic"], ["count", "By line count"]]) +
       (s.startDetect.mode === "count"
-        ? num("Line number", "startDetect.count", s.startDetect.count, 1)
+        ? num("Lines to replace from start", "startDetect.count", s.startDetect.count, 1, 0)
         : "") +
       sels("Stop block", "endMode", s.endMode, [["replace", "Replace"], ["add", "Add at end"], ["keep", "Keep original"]]) +
       '<textarea class="code" data-txt="shutdownCode">' + esc(s.shutdownCode) + "</textarea>" +
-      sels("Detect stop", "endDetect.mode", s.endDetect.mode, [["auto", "Automatic"], ["count", "By line number"]]) +
+      sels("Detect stop", "endDetect.mode", s.endDetect.mode, [["auto", "Automatic"], ["count", "By line count"]]) +
       (s.endDetect.mode === "count"
-        ? num("Line number", "endDetect.count", s.endDetect.count, 1)
+        ? num("Lines to replace from end", "endDetect.count", s.endDetect.count, 1, 0)
         : ""),
       "ioEnabled",
       "Controls the generated start and stop blocks and how their boundaries are detected.");
@@ -1349,10 +1349,12 @@ const DICTIONARY = [
     }
     $("left").innerHTML = html;
     renderProfileMenu();
+    renderProfiles();
   }
 
   /* ---------- compare ---------- */
-  var COLS = { explain: "54px minmax(0,1fr) minmax(0,1fr) 250px", plain: "54px minmax(0,1fr) minmax(0,1fr)" };
+  var COLS = { explain: [54, null, null, 250], plain: [54, null, null] };
+  var COL_MINS = { explain: [44, 120, 120, 160], plain: [44, 120, 120] };
   var BAND = [
     "background:rgba(245,166,35,.13);border-color:rgba(245,166,35,.35);color:#f5a623",
     "background:rgba(56,180,139,.12);border-color:rgba(56,180,139,.32);color:#38b48b",
@@ -1362,15 +1364,66 @@ const DICTIONARY = [
   ];
   var STRIP = ["#f5a623", "#38b48b", "#4aa3e0", "#e0574f", "#a07ce8"];
 
+  function compareMode(){
+    return state.explain ? "explain" : "plain";
+  }
+  function compareWidth(){
+    var cmp = document.querySelector(".cmp");
+    if (!cmp) return 900;
+    return Math.max(360, cmp.clientWidth || 900);
+  }
+  function defaultCompareCols(mode){
+    var base = COLS[mode].slice();
+    var mins = COL_MINS[mode];
+    var total = compareWidth();
+    var fixed = 0;
+    var flexIdx = [];
+    for (var i = 0; i < base.length; i++){
+      if (base[i] == null) flexIdx.push(i);
+      else fixed += base[i];
+    }
+    var flexTotal = Math.max(0, total - fixed);
+    var minFlex = flexIdx.reduce(function(sum, idx){ return sum + mins[idx]; }, 0);
+    flexTotal = Math.max(flexTotal, minFlex);
+    var each = flexIdx.length ? (flexTotal / flexIdx.length) : 0;
+    for (var j = 0; j < flexIdx.length; j++){
+      base[flexIdx[j]] = Math.max(mins[flexIdx[j]], each);
+    }
+    return base;
+  }
+  function ensureCompareCols(mode){
+    if (!state.compareCols[mode]) state.compareCols[mode] = defaultCompareCols(mode);
+    return state.compareCols[mode];
+  }
+  function compareColsTemplate(){
+    var cols = ensureCompareCols(compareMode());
+    return cols.map(function(v){ return Math.max(1, Math.round(v)) + "px"; }).join(" ");
+  }
+  function applyCompareCols(){
+    var template = compareColsTemplate();
+    $("cmpHead").style.gridTemplateColumns = template;
+    Array.prototype.forEach.call(document.querySelectorAll(".vrow"), function(row){
+      row.style.gridTemplateColumns = template;
+    });
+  }
+  function renderHeadCols(){
+    var labels = state.explain ? ["Line", "Original", "Processed", "What it does"] : ["Line", "Original", "Processed"];
+    return labels.map(function(label, i){
+      var grip = i < labels.length - 1
+        ? '<span class="col-resizer" data-resize-index="' + i + '" title="Drag to resize columns"></span>'
+        : "";
+      return '<div class="col-head">' + label + grip + "</div>";
+    }).join("");
+  }
+
   function renderHead(){
-    $("cmpHead").style.gridTemplateColumns = state.explain ? COLS.explain : COLS.plain;
-    $("cmpHead").innerHTML = "<div>Line</div><div>Original</div><div>Processed</div>" +
-      (state.explain ? "<div>What it does</div>" : "");
+    $("cmpHead").innerHTML = renderHeadCols();
+    applyCompareCols();
   }
 
   function renderRows(){
     var scroller = $("scroller");
-    var cols = state.explain ? COLS.explain : COLS.plain;
+    var cols = compareColsTemplate();
     $("empty").style.display = flat.length ? "none" : "grid";
     if (!flat.length){
       $("spacer").style.height = "100%";
@@ -1809,27 +1862,67 @@ const DICTIONARY = [
 
   /* ---------- events ---------- */
   function bind(){
+    var resizingCols = null;
+    function numberFromInput(t){
+      var v = Number(t.value);
+      if (!isFinite(v)) v = 0;
+      if (t.min !== ""){
+        var mn = Number(t.min);
+        if (isFinite(mn)) v = Math.max(mn, v);
+      }
+      if (t.max !== ""){
+        var mx = Number(t.max);
+        if (isFinite(mx)) v = Math.min(mx, v);
+      }
+      return v;
+    }
+    function startColResize(e){
+      var grip = e.target.closest("[data-resize-index]");
+      if (!grip) return;
+      var mode = compareMode();
+      var cols = ensureCompareCols(mode).slice();
+      resizingCols = {
+        mode: mode,
+        index: Number(grip.dataset.resizeIndex),
+        startX: e.clientX,
+        cols: cols
+      };
+      e.preventDefault();
+      document.body.classList.add("is-col-resizing");
+    }
+    function moveColResize(e){
+      if (!resizingCols) return;
+      var mode = resizingCols.mode;
+      if (mode !== compareMode()) return;
+      var idx = resizingCols.index;
+      var mins = COL_MINS[mode];
+      var dx = e.clientX - resizingCols.startX;
+      var left0 = resizingCols.cols[idx];
+      var right0 = resizingCols.cols[idx + 1];
+      var total = left0 + right0;
+      var left = left0 + dx;
+      var minL = mins[idx];
+      var minR = mins[idx + 1];
+      if (left < minL) left = minL;
+      if (left > total - minR) left = total - minR;
+      var right = total - left;
+      var next = ensureCompareCols(mode).slice();
+      next[idx] = left;
+      next[idx + 1] = right;
+      state.compareCols[mode] = next;
+      applyCompareCols();
+    }
+    function endColResize(){
+      if (!resizingCols) return;
+      resizingCols = null;
+      document.body.classList.remove("is-col-resizing");
+    }
+
     $("btnOpen").onclick = function(){ $("file").click(); };
     $("file").onchange = function(e){ readFile(e.target.files[0]); e.target.value = ""; };
     $("btnDownload").onclick = download;
     $("btnSave").onclick = saveJob;
     $("fname").oninput = function(e){ state.fileName = e.target.value; };
-    $("profilesBtn").onclick = function(e){
-      e.stopPropagation();
-      var panel = $("profilesPanel");
-      if (!panel) return;
-      var open = panel.classList.contains("hidden");
-      panel.classList.toggle("hidden");
-      $("profilesBtn").setAttribute("aria-expanded", String(open));
-      if (open){
-        renderProfiles();
-        var name = $("profilesName");
-        if (name) name.focus();
-      }
-    };
-    $("profilesLoad").onclick = function(){ loadProfileByIndex(($("profilesSelect") || {}).value || ""); };
-    $("profilesSave").onclick = function(){ saveProfile(); };
-    $("profilesDelete").onclick = function(){ deleteSelectedProfile(); };
     $("undo").onclick = undo;
     $("redo").onclick = redo;
     $("explain").onclick = function(){ state.explain = !state.explain; softRender(); };
@@ -1852,6 +1945,9 @@ const DICTIONARY = [
       state.query = e.target.value.trim();
       compute(); softRender();
     });
+    $("cmpHead").addEventListener("mousedown", startColResize);
+    document.addEventListener("mousemove", moveColResize);
+    document.addEventListener("mouseup", endColResize);
 
     $("tabs").addEventListener("click", function(e){
       var b = e.target.closest("button[data-tab]");
@@ -1912,12 +2008,46 @@ const DICTIONARY = [
         }
         return;
       }
+      if (e.target.id === "profilesLoad"){
+        loadProfileByIndex(($("profilesSelect") || {}).value || "");
+        var m1 = $("profileMenu");
+        if (m1){ m1.classList.remove("hidden"); $("profileMenuBtn").setAttribute("aria-expanded", "true"); }
+        return;
+      }
+      if (e.target.id === "profilesSave"){
+        saveProfile();
+        var m2 = $("profileMenu");
+        if (m2){ m2.classList.remove("hidden"); $("profileMenuBtn").setAttribute("aria-expanded", "true"); }
+        return;
+      }
+      if (e.target.id === "profilesDelete"){
+        deleteSelectedProfile();
+        var m3 = $("profileMenu");
+        if (m3){ m3.classList.remove("hidden"); $("profileMenuBtn").setAttribute("aria-expanded", "true"); }
+        return;
+      }
+      var preset = e.target.closest("[data-safez-preset]");
+      if (preset){
+        var val = Number(preset.dataset.safezPreset);
+        if (!isFinite(val)) return;
+        pushHistory();
+        state.settings.safeZ = val;
+        recompute();
+        renderLeft();
+        toast("Safe Z set to " + fmtNum(val) + " mm");
+        return;
+      }
       if (e.target.id === "detectZ"){ detectSafeZ(); return; }
     });
 
     $("left").addEventListener("change", function(e){
       var t = e.target;
-      if (t.dataset.num){ setPath(state.settings, t.dataset.num, Number(t.value) || 0); recompute(); }
+      if (t.dataset.num){
+        var numVal = numberFromInput(t);
+        t.value = String(numVal);
+        setPath(state.settings, t.dataset.num, numVal);
+        recompute();
+      }
       else if (t.dataset.profileModule){
         var keepMenuOpen = $("profileMenu") && !$("profileMenu").classList.contains("hidden");
         state.settings.processingModules = state.settings.processingModules || defaultProfileModules();
@@ -1929,6 +2059,12 @@ const DICTIONARY = [
           if ($("profileMenuBtn")) $("profileMenuBtn").setAttribute("aria-expanded", "true");
         }
       }
+      else if (t.id === "profilesSelect"){
+        var list = getProfiles();
+        var input = $("profilesName");
+        var pick = t.value === "" ? null : list[Number(t.value)];
+        if (input) input.value = pick ? pick.name : "";
+      }
       else if (t.dataset.sel){
         setPath(state.settings, t.dataset.sel, t.value);
         recompute();
@@ -1939,22 +2075,21 @@ const DICTIONARY = [
       var t = e.target;
       if (t.dataset.txt){ setPath(state.settings, t.dataset.txt, t.value); recomputeSoon(); }
       else if (t.dataset.txtIn){ setPath(state.settings, t.dataset.txtIn, t.value); recomputeSoon(); }
-      else if (t.dataset.num){ setPath(state.settings, t.dataset.num, Number(t.value) || 0); recomputeSoon(); }
+      else if (t.dataset.num){
+        var numVal = numberFromInput(t);
+        t.value = String(numVal);
+        setPath(state.settings, t.dataset.num, numVal);
+        recomputeSoon();
+      }
     });
-
-    $("profilesSelect").addEventListener("change", function(e){
-      var list = getProfiles();
-      var input = $("profilesName");
-      var pick = e.target.value === "" ? null : list[Number(e.target.value)];
-      if (input) input.value = pick ? pick.name : "";
-    });
-    $("profilesName").addEventListener("keydown", function(e){
-      if (e.key === "Enter"){ e.preventDefault(); saveProfile(); }
-      else if (e.key === "Escape"){
-        e.preventDefault();
-        var panel = $("profilesPanel");
-        if (panel) panel.classList.add("hidden");
-        $("profilesBtn").setAttribute("aria-expanded", "false");
+    $("left").addEventListener("keydown", function(e){
+      if (e.target && e.target.id === "profilesName"){
+        if (e.key === "Enter"){ e.preventDefault(); saveProfile(); }
+        else if (e.key === "Escape"){
+          e.preventDefault();
+          if ($("profileMenu")) $("profileMenu").classList.add("hidden");
+          if ($("profileMenuBtn")) $("profileMenuBtn").setAttribute("aria-expanded", "false");
+        }
       }
     });
 
@@ -1962,10 +2097,6 @@ const DICTIONARY = [
       if (!e.target.closest("#profileMenu") && !e.target.closest("#profileMenuBtn")){
         if ($("profileMenu")) $("profileMenu").classList.add("hidden");
         if ($("profileMenuBtn")) $("profileMenuBtn").setAttribute("aria-expanded", "false");
-      }
-      if (!e.target.closest("#profilesPanel") && !e.target.closest("#profilesBtn")){
-        if ($("profilesPanel")) $("profilesPanel").classList.add("hidden");
-        if ($("profilesBtn")) $("profilesBtn").setAttribute("aria-expanded", "false");
       }
     });
 
@@ -2615,6 +2746,7 @@ const DICTIONARY = [
   render();
   window.addEventListener("resize", function(){
     refreshRowHeight();
+    applyCompareCols();
     if (flat.length) renderRows();
   });
 })();
