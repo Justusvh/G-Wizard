@@ -180,24 +180,28 @@ function interpret(texts, machine){
     let to = { x: st.x, y: st.y, z: st.z };
     if (st.motion !== null && hasAxis && st.dist === "abs"){
       to = {
-        x: axisVal.X != null ? axisVal.X : st.x,
-        y: axisVal.Y != null ? axisVal.Y : st.y,
-        z: axisVal.Z != null ? axisVal.Z : st.z
+        x: axisVal.X != null ? axisVal.X * scale : st.x,
+        y: axisVal.Y != null ? axisVal.Y * scale : st.y,
+        z: axisVal.Z != null ? axisVal.Z * scale : st.z
       };
     } else if (st.motion !== null && hasAxis && st.dist === "inc"){
       to = {
-        x: st.x + (axisVal.X || 0),
-        y: st.y + (axisVal.Y || 0),
-        z: st.z + (axisVal.Z || 0)
+        x: st.x + (axisVal.X || 0) * scale,
+        y: st.y + (axisVal.Y || 0) * scale,
+        z: st.z + (axisVal.Z || 0) * scale
       };
     }
     st.x = to.x; st.y = to.y; st.z = to.z;
 
-    const dxy = Math.hypot(to.x - from.x, to.y - from.y) * scale;
-    const dz = (to.z - from.z) * scale;
+    const dxy = Math.hypot(to.x - from.x, to.y - from.y);
+    const dz = to.z - from.z;
     const moved = st.motion !== null && hasAxis && (Math.abs(dxy) > 1e-9 || Math.abs(dz) > 1e-9);
     let len = Math.hypot(dxy, dz);
-    if (st.motion === 2 || st.motion === 3) len = arcLength(from, to, axisVal) * scale;
+    if (st.motion === 2 || st.motion === 3){
+      const scaledAxes = Object.assign({}, axisVal);
+      for (const axis of ARC_AXES) if (scaledAxes[axis] != null) scaledAxes[axis] *= scale;
+      len = arcLength(from, to, scaledAxes);
+    }
 
     let secs = 0;
     if (moved){
@@ -214,6 +218,51 @@ function interpret(texts, machine){
   });
 
   return recs;
+}
+
+function inferSafeZ(texts, machine){
+  const recs = interpret(texts, machine);
+  const levels = new Map();
+  const planarTolerance = 0.001;
+  let previousMove = null;
+
+  for (const r of recs){
+    const isMachineCoordinate = r.block.words.some((w) => w.letter === "G" && w.value === 53);
+    const isLinear = r.motion === 0 || r.motion === 1;
+    const isPlanar = r.dxy > planarTolerance && Math.abs(r.dz) <= planarTolerance;
+
+    if (!isMachineCoordinate && isLinear && r.moved && isPlanar){
+      const z = Math.round(r.to.z * 1000) / 1000;
+      if (isFinite(z)){
+        const followsRetract = previousMove &&
+          previousMove.dxy <= planarTolerance &&
+          previousMove.dz > planarTolerance &&
+          Math.abs(previousMove.to.z - r.to.z) <= planarTolerance;
+        const level = levels.get(z) || {
+          z, count: 0, distance: 0, rapidCount: 0, feedCount: 0, retractCount: 0
+        };
+        level.count += 1;
+        level.distance += r.dxy;
+        if (r.motion === 0) level.rapidCount += 1;
+        else level.feedCount += 1;
+        if (followsRetract) level.retractCount += 1;
+        levels.set(z, level);
+      }
+    }
+    if (r.moved) previousMove = r;
+  }
+
+  const allCandidates = Array.from(levels.values());
+  const positiveCandidates = allCandidates.filter((level) => level.z > planarTolerance);
+  const candidates = positiveCandidates.length ? positiveCandidates : allCandidates;
+  candidates.sort((a, b) =>
+    b.retractCount - a.retractCount ||
+    b.rapidCount - a.rapidCount ||
+    b.count - a.count ||
+    b.distance - a.distance ||
+    b.z - a.z
+  );
+  return candidates.length ? Object.assign({}, candidates[0], { alternatives: candidates }) : null;
 }
 
 /* ---------------- explanations ---------------- */
@@ -2629,22 +2678,17 @@ const DICTIONARY = [
   function detectSafeZ(){
     var lines = result && result.originalLines.length ? result.originalLines : null;
     if (!lines){ toast("Load a file first."); return; }
-    var recs = interpret(lines, state.settings.machine);
-    var levels = [];
-    for (var i = 1; i < recs.length; i++){
-      var r = recs[i];
-      if (r.motion === 0 && r.moved && r.dxy > 1 && Math.abs(r.dz) < 0.001) levels.push(r.from.z);
+    var detected = inferSafeZ(lines, state.settings.machine);
+    if (!detected){
+      toast("No constant-height XY rapids found — set safe Z by hand.");
+      return;
     }
-    if (!levels.length){ toast("No free XY rapids found — set safe Z by hand."); return; }
-    var counts = {};
-    levels.forEach(function(z){ counts[z] = (counts[z] || 0) + 1; });
-    var best = null, n = 0;
-    Object.keys(counts).forEach(function(k){ if (counts[k] > n){ n = counts[k]; best = Number(k); } });
     pushHistory();
-    state.settings.safeZ = best;
+    state.settings.safeZ = detected.z;
     recompute();
     renderLeft();
-    toast("Safe Z set to " + best + " mm");
+    var detail = detected.count === 1 ? "1 travel" : detected.count + " travels";
+    toast("Safe Z set to " + fmtNum(detected.z) + " mm from " + detail);
   }
 
   function saveProfile(){

@@ -683,7 +683,7 @@
   <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
   <tr><td>Enabled</td><td class="num">on</td><td>Turns the whole G1 → G0 conversion on or off.</td></tr>
   <tr><td>Safe Z (mm)</td><td class="num">5</td><td>The height above the work at which travel is considered clear. Everything is judged against this one number.</td></tr>
-  <tr><td>Auto-detect safe Z</td><td>button</td><td>Scans the file for free XY rapids — a rapid that moves in XY with no Z change — and takes the most common of their Z levels as the safe height.</td></tr>
+  <tr><td>Auto-detect safe Z</td><td>button</td><td>Scans constant-height XY traversals, including feed moves that follow a retract, and selects the repeated clearance level. Diagonal moves and machine-coordinate moves are ignored.</td></tr>
 </table>
 
 <h3>5.2 Start &amp; stop blocks</h3>
