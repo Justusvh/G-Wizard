@@ -499,14 +499,14 @@ function applyIoBlocks(items, s){
     out.push({ key: prefix + "-" + i, source: null, original: "", text: line, gen: true, notes: [note] }));
 
   for (let i = 0; i <= n; i += 1){
-    if (i === startAt) push(splitCode(s.startupCode), "start", "Startup block");
-    if (i === endAt) push(splitCode(s.shutdownCode), "end", "Shutdown block");
+    if (i === startAt) push(splitCode(s.startupCode), "start", "Start block");
+    if (i === endAt) push(splitCode(s.shutdownCode), "stop", "Stop block");
     if (i === n) break;
     const dropStart = i < dropStartTo, dropEnd = i >= dropEndFrom;
     if (dropStart || dropEnd){
       out.push(Object.assign({}, items[i], {
         text: null,
-        notes: (items[i].notes || []).concat([dropStart ? "Removed — replaced by the startup block" : "Removed — replaced by the shutdown block"])
+        notes: (items[i].notes || []).concat([dropStart ? "Removed — replaced by the start block" : "Removed — replaced by the stop block"])
       }));
     } else out.push(items[i]);
   }
@@ -1016,7 +1016,12 @@ const DICTIONARY = [
    ========================================================================= */
 (function(){
   "use strict";
-  var LS = { settings: "gg.settings.v1", profiles: "gg.profiles.v1", jobs: "gg.jobs.v1" };
+  var LS = {
+    settings: "gg.settings.v1",
+    profiles: "gg.profiles.v1",
+    activeProfile: "gg.activeProfile.v1",
+    jobs: "gg.jobs.v1"
+  };
   var MAX_JOBS = 12;
 
   var state = {
@@ -1040,6 +1045,50 @@ const DICTIONARY = [
 
   function emptyManual(){
     return { edits: {}, inserts: [], moves: [], cuts: { order: [], hidden: {}, deleted: {}, inserts: [], collapsed: {} } };
+  }
+  function cloneJSON(value){
+    return JSON.parse(JSON.stringify(value));
+  }
+  function normalizedSettings(value){
+    var saved = value || {};
+    var settings = Object.assign(defaultSettings(), saved);
+    settings.processingModules = normalizeProfileModules(settings);
+    settings.tc = Object.assign(defaultSettings().tc, saved.tc || {});
+    settings.machine = Object.assign(defaultSettings().machine, saved.machine || {});
+    settings.checks = Object.assign(defaultSettings().checks, saved.checks || {});
+    settings.startDetect = Object.assign(defaultSettings().startDetect, saved.startDetect || {});
+    settings.endDetect = Object.assign(defaultSettings().endDetect, saved.endDetect || {});
+    if (settings.startDetect.mode !== "auto" && settings.startDetect.mode !== "count") settings.startDetect.mode = "auto";
+    if (settings.endDetect.mode !== "auto" && settings.endDetect.mode !== "count") settings.endDetect.mode = "auto";
+    settings.startDetect.count = Math.max(1, Math.round(Number(settings.startDetect.count) || 1));
+    settings.endDetect.count = Math.max(1, Math.round(Number(settings.endDetect.count) || 1));
+    return settings;
+  }
+  function normalizedManual(value){
+    var saved = value || {};
+    var manual = Object.assign(emptyManual(), saved);
+    var cuts = Object.assign(emptyManual().cuts, saved.cuts || {});
+    manual.edits = saved.edits || {};
+    manual.inserts = Array.isArray(saved.inserts) ? saved.inserts : [];
+    manual.moves = Array.isArray(saved.moves) ? saved.moves : [];
+    cuts.order = Array.isArray(cuts.order) ? cuts.order : [];
+    cuts.hidden = cuts.hidden || {};
+    cuts.deleted = cuts.deleted || {};
+    cuts.inserts = Array.isArray(cuts.inserts) ? cuts.inserts : [];
+    cuts.collapsed = cuts.collapsed || {};
+    manual.cuts = cuts;
+    return manual;
+  }
+  function passthroughSettings(value){
+    var settings = normalizedSettings(value);
+    settings.rapidify = false;
+    settings.ioEnabled = false;
+    settings.offsetsEnabled = false;
+    settings.overrideEnabled = false;
+    settings.coolantEnabled = false;
+    settings.spindleEnabled = false;
+    settings.toolChangeEnabled = false;
+    return settings;
   }
   function loadJSON(k){
     try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e){ return null; }
@@ -1157,10 +1206,35 @@ const DICTIONARY = [
     Object.keys(def).forEach(function(k){ out[k] = current[k] !== undefined ? Boolean(current[k]) : def[k]; });
     return out;
   }
+  function profileModuleTogglePath(key){
+    return {
+      rapid: "rapidify",
+      io: "ioEnabled",
+      over: "overrideEnabled",
+      cool: "coolantEnabled",
+      spn: "spindleEnabled",
+      off: "offsetsEnabled",
+      tc: "toolChangeEnabled"
+    }[key] || null;
+  }
+  function profileModuleItem(key, label){
+    var path = profileModuleTogglePath(key);
+    var on = path ? Boolean(getPath(state.settings, path)) : null;
+    return '<div class="profile-item">' +
+      '<span class="profile-name">' + esc(label) + '</span>' +
+      '<label class="profile-show"><input type="checkbox" data-profile-module="' + key + '" aria-label="Show ' + esc(label) + '"></label>' +
+      (path
+        ? '<button type="button" class="sw" role="switch" data-profile-toggle="' + path + '" aria-checked="' + (on ? "true" : "false") + '" aria-label="Enable ' + esc(label) + '"></button>'
+        : '<span class="profile-toggle-empty" aria-hidden="true"></span>') +
+      "</div>";
+  }
   function renderProfileMenu(){
     var modules = normalizeProfileModules(state.settings);
     Array.prototype.forEach.call(document.querySelectorAll("[data-profile-module]"), function(input){
       input.checked = Boolean(modules[input.dataset.profileModule]);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-profile-toggle]"), function(toggle){
+      toggle.setAttribute("aria-checked", Boolean(getPath(state.settings, toggle.dataset.profileToggle)) ? "true" : "false");
     });
   }
 
@@ -1172,16 +1246,16 @@ const DICTIONARY = [
       '<div class="profile-menu-wrap">' +
         '<button type="button" class="btn sm" id="profileMenuBtn" aria-expanded="false">Processing settings</button>' +
         '<div class="profile-menu hidden" id="profileMenu" role="menu" aria-label="Processing settings menu">' +
-          '<div class="profile-menu-header">Processing modules</div>' +
-          '<label class="profile-item"><input type="checkbox" data-profile-module="rapid"> Rapid moves</label>' +
-          '<label class="profile-item"><input type="checkbox" data-profile-module="io"> Start &amp; stop blocks</label>' +
-          '<label class="profile-item"><input type="checkbox" data-profile-module="over"> Feed &amp; speed</label>' +
-          '<label class="profile-item"><input type="checkbox" data-profile-module="cool"> Coolant</label>' +
-          '<label class="profile-item"><input type="checkbox" data-profile-module="spn"> Spindle</label>' +
-          '<label class="profile-item"><input type="checkbox" data-profile-module="off"> Offsets</label>' +
-          '<label class="profile-item"><input type="checkbox" data-profile-module="tc"> Manual tool change</label>' +
-          '<label class="profile-item"><input type="checkbox" data-profile-module="mach"> Machine limits</label>' +
-          '<label class="profile-item"><input type="checkbox" data-profile-module="chk"> Checker rules</label>' +
+          '<div class="profile-menu-header profile-menu-columns"><span>Processing modules</span><span>Show</span><span>On</span></div>' +
+          profileModuleItem("rapid", "Rapid moves") +
+          profileModuleItem("io", "Start & stop blocks") +
+          profileModuleItem("over", "Feed & speed") +
+          profileModuleItem("cool", "Coolant") +
+          profileModuleItem("spn", "Spindle") +
+          profileModuleItem("off", "Offsets") +
+          profileModuleItem("tc", "Manual tool change") +
+          profileModuleItem("mach", "Machine limits") +
+          profileModuleItem("chk", "Checker rules") +
         "</div>" +
       "</div></div>";
 
@@ -1194,25 +1268,25 @@ const DICTIONARY = [
     }
 
     if (modules.io){
-      html += card("io", "Start &amp; stop blocks", s.ioEnabled,
-      sels("Start", "startMode", s.startMode, [["replace", "Replace"], ["add", "Add in front"], ["keep", "Keep original"]]) +
+      html += card("io", "Start & stop blocks", s.ioEnabled,
+      sels("Start block", "startMode", s.startMode, [["replace", "Replace"], ["add", "Add in front"], ["keep", "Keep original"]]) +
       '<textarea class="code" data-txt="startupCode">' + esc(s.startupCode) + "</textarea>" +
       sels("Detect start", "startDetect.mode", s.startDetect.mode, [["auto", "Automatic"], ["count", "By line number"]]) +
       (s.startDetect.mode === "count"
         ? num("Line number", "startDetect.count", s.startDetect.count, 1)
         : "") +
-      sels("End", "endMode", s.endMode, [["replace", "Replace"], ["add", "Add at end"], ["keep", "Keep original"]]) +
+      sels("Stop block", "endMode", s.endMode, [["replace", "Replace"], ["add", "Add at end"], ["keep", "Keep original"]]) +
       '<textarea class="code" data-txt="shutdownCode">' + esc(s.shutdownCode) + "</textarea>" +
-      sels("Detect end", "endDetect.mode", s.endDetect.mode, [["auto", "Automatic"], ["count", "By line number"]]) +
+      sels("Detect stop", "endDetect.mode", s.endDetect.mode, [["auto", "Automatic"], ["count", "By line number"]]) +
       (s.endDetect.mode === "count"
         ? num("Line number", "endDetect.count", s.endDetect.count, 1)
         : ""),
       "ioEnabled",
-      "Controls the generated startup and shutdown blocks and how their boundaries are detected.");
+      "Controls the generated start and stop blocks and how their boundaries are detected.");
     }
 
     if (modules.over){
-      html += card("over", "Feed &amp; speed", s.overrideEnabled,
+      html += card("over", "Feed & speed", s.overrideEnabled,
       num("Feed %", "feedFactor", s.feedFactor, 5) +
       num("Spindle %", "spindleFactor", s.spindleFactor, 5) +
       num("Cap feed at", "maxFeed", s.maxFeed, 100),
@@ -1660,14 +1734,18 @@ const DICTIONARY = [
       if (opt && opt.value !== "") pName = String(opt.text || "profile");
     }
     var job = {
+      schemaVersion: 2,
       fileName: fileName, date: new Date().toLocaleString(), text: result.modifiedText,
+      modifiedText: result.modifiedText,
       lines: result.modifiedLines.length, runtime: result.after.stats.runtime,
       errors: result.errors, warnings: result.warnings,
       changes: result.changeCount || 0,
       spindleMax: (result.after && result.after.stats && result.after.stats.spindleMax) || 0,
       profileName: pName,
       originalText: state.text || "",
-      originalName: state.originalName || "original.nc"
+      originalName: state.originalName || "original.nc",
+      settings: cloneJSON(state.settings),
+      manual: cloneJSON(state.manual)
     };
     var findName = fileName.trim().toLowerCase();
     var matchIndex = jobs.findIndex(function(j){
@@ -1703,25 +1781,26 @@ const DICTIONARY = [
   function renderProfiles(){
     var list = getProfiles();
     var sel = $("profilesSelect");
-    if (sel) sel.innerHTML = '<option value="">Create new profile</option>' +
-      list.map(function(p, i){ return '<option value="' + i + '">' + esc(p.name) + "</option>"; }).join("");
+    var activeName = profileNameKey(loadJSON(LS.activeProfile));
+    if (sel){
+      sel.innerHTML = '<option value="">Create new profile</option>' +
+        list.map(function(p, i){ return '<option value="' + i + '">' + esc(p.name) + "</option>"; }).join("");
+      var activeIndex = list.findIndex(function(p){ return profileNameKey(p && p.name) === activeName; });
+      if (activeIndex >= 0) sel.value = String(activeIndex);
+    }
+    var name = $("profilesName");
+    if (name && activeName){
+      var active = list.filter(function(p){ return profileNameKey(p && p.name) === activeName; })[0];
+      if (active) name.value = active.name;
+    }
   }
   function loadProfileByIndex(i){
     if (i === "") return;
     var p = getProfiles()[Number(i)];
     if (!p) return;
     pushHistory();
-    state.settings = Object.assign(defaultSettings(), p.config || {});
-    state.settings.tc = Object.assign(defaultSettings().tc, (p.config && p.config.tc) || {});
-    state.settings.machine = Object.assign(defaultSettings().machine, (p.config && p.config.machine) || {});
-    state.settings.checks = Object.assign(defaultSettings().checks, (p.config && p.config.checks) || {});
-    state.settings.startDetect = Object.assign(defaultSettings().startDetect, (p.config && p.config.startDetect) || {});
-    state.settings.endDetect = Object.assign(defaultSettings().endDetect, (p.config && p.config.endDetect) || {});
-    if (state.settings.startDetect.mode !== "auto" && state.settings.startDetect.mode !== "count") state.settings.startDetect.mode = "auto";
-    if (state.settings.endDetect.mode !== "auto" && state.settings.endDetect.mode !== "count") state.settings.endDetect.mode = "auto";
-    state.settings.startDetect.count = Math.max(1, Math.round(Number(state.settings.startDetect.count) || 1));
-    state.settings.endDetect.count = Math.max(1, Math.round(Number(state.settings.endDetect.count) || 1));
-    state.settings.processingModules = normalizeProfileModules(state.settings);
+    state.settings = normalizedSettings(p.config);
+    saveJSON(LS.activeProfile, p.name);
     renderProfileMenu();
     renderLeft();
     recompute();
@@ -1819,6 +1898,18 @@ const DICTIONARY = [
         var open = menu.classList.contains("hidden");
         menu.classList.toggle("hidden");
         $("profileMenuBtn").setAttribute("aria-expanded", String(open));
+        return;
+      }
+      var profileToggle = e.target.closest("[data-profile-toggle]");
+      if (profileToggle){
+        setPath(state.settings, profileToggle.dataset.profileToggle, !getPath(state.settings, profileToggle.dataset.profileToggle));
+        recompute();
+        renderLeft();
+        var profileMenu = $("profileMenu");
+        if (profileMenu){
+          profileMenu.classList.remove("hidden");
+          $("profileMenuBtn").setAttribute("aria-expanded", "true");
+        }
         return;
       }
       if (e.target.id === "detectZ"){ detectSafeZ(); return; }
@@ -1974,10 +2065,14 @@ const DICTIONARY = [
         var job = jobs[Number(p[1])];
         if (!job) return;
         if (p[0] === "open" || p[0] === "load"){
-          state.text = job.text;
+          var hasSnapshot = Boolean(job.settings && job.manual);
+          state.text = hasSnapshot
+            ? (job.originalText != null ? String(job.originalText) : String(job.text || ""))
+            : String(job.text || job.modifiedText || "");
           state.fileName = job.fileName;
           state.originalName = job.originalName || "";
-          state.manual = emptyManual();
+          state.settings = hasSnapshot ? normalizedSettings(job.settings) : passthroughSettings();
+          state.manual = hasSnapshot ? normalizedManual(cloneJSON(job.manual)) : emptyManual();
           state.sel.clear(); state.hist.length = 0; state.future.length = 0;
           recompute();
           toast("Job loaded");
@@ -2449,6 +2544,7 @@ const DICTIONARY = [
       list[existing] = entry;
     } else list.push(entry);
     if (saveJSON(LS.profiles, list)){
+      saveJSON(LS.activeProfile, entry.name);
       renderProfiles();
       var fresh = getProfiles();
       var idx = fresh.findIndex(function(p){ return p.name === entry.name; });
@@ -2470,6 +2566,9 @@ const DICTIONARY = [
     if (!confirm('Delete profile "' + pick.name + '"?')) return;
     list.splice(idx, 1);
     if (!saveJSON(LS.profiles, list)) return;
+    if (profileNameKey(loadJSON(LS.activeProfile)) === profileNameKey(pick.name)){
+      localStorage.removeItem(LS.activeProfile);
+    }
     renderProfiles();
     sel.value = "";
     if (input) input.value = "";
@@ -2493,22 +2592,21 @@ const DICTIONARY = [
     Array.prototype.forEach.call(switches, function(cb){ cb.Materialize.Checkbox.getInstance() || (cb.Materialize.Checkbox('init')); });
   })();
 
-  var saved = loadJSON(LS.settings);
-  if (saved){
-    state.settings = Object.assign(defaultSettings(), saved);
-    state.settings.processingModules = normalizeProfileModules(state.settings);
-    state.settings.tc = Object.assign(defaultSettings().tc, saved.tc || {});
-    state.settings.machine = Object.assign(defaultSettings().machine, saved.machine || {});
-    state.settings.checks = Object.assign(defaultSettings().checks, saved.checks || {});
-    state.settings.startDetect = Object.assign(defaultSettings().startDetect, saved.startDetect || {});
-    state.settings.endDetect = Object.assign(defaultSettings().endDetect, saved.endDetect || {});
-    if (state.settings.startDetect.mode !== "auto" && state.settings.startDetect.mode !== "count") state.settings.startDetect.mode = "auto";
-    if (state.settings.endDetect.mode !== "auto" && state.settings.endDetect.mode !== "count") state.settings.endDetect.mode = "auto";
-    state.settings.startDetect.count = Math.max(1, Math.round(Number(state.settings.startDetect.count) || 1));
-    state.settings.endDetect.count = Math.max(1, Math.round(Number(state.settings.endDetect.count) || 1));
-  } else {
-    state.settings.processingModules = defaultProfileModules();
+  var profiles = getProfiles();
+  var activeProfile = loadJSON(LS.activeProfile);
+  var savedProfile = null;
+  if (profiles.length){
+    var activeKey = profileNameKey(activeProfile);
+    for (var i = 0; i < profiles.length; i++){
+      if (profileNameKey(profiles[i] && profiles[i].name) === activeKey){
+        savedProfile = profiles[i];
+        break;
+      }
+    }
+    if (!savedProfile) savedProfile = profiles[profiles.length - 1];
+    saveJSON(LS.activeProfile, savedProfile.name);
   }
+  state.settings = normalizedSettings(savedProfile ? savedProfile.config : loadJSON(LS.settings));
   refreshRowHeight();
   bind();
   renderProfileMenu();

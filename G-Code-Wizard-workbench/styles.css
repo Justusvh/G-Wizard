@@ -232,7 +232,7 @@ select.sel, input.inp {
   position: absolute;
   right: 0;
   top: calc(100% + 8px);
-  width: 220px;
+  width: 290px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -274,16 +274,42 @@ select.sel, input.inp {
 }
 
 .profile-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px 34px;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   color: var(--dim);
   font-size: 11px;
   padding: 2px 4px;
 }
 
-.profile-item input {
+.profile-name {
+  min-width: 0;
+}
+
+.profile-show {
+  display: flex;
+  justify-content: center;
+}
+
+.profile-show input {
   accent-color: var(--amber);
+}
+
+.profile-menu-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px 34px;
+  gap: 10px;
+}
+
+.profile-menu-columns span:not(:first-child) {
+  text-align: center;
+  font-size: 8px;
+}
+
+.profile-toggle-empty {
+  width: 34px;
+  margin-left: 4px;
 }
 
 .save-profile {
