@@ -1155,10 +1155,22 @@ const DICTIONARY = [
   function mm(v){ return (Math.round((v || 0) * 10) / 10).toLocaleString() + " mm"; }
 
   /* ---------- compute ---------- */
+  function findingKey(f){
+    if (!f) return "";
+    return [f.line, f.sev, f.code, f.msg].join("|");
+  }
+
   function compute(){
+    var previousFinding = state.activeFinding == null || !result || !result.after
+      ? null
+      : result.after.findings[state.activeFinding];
     result = processGcode(state.text, state.settings, state.manual);
-    if (!result || !result.after || !result.after.findings || state.activeFinding == null || !result.after.findings[state.activeFinding]){
+    if (!result || !result.after || !result.after.findings || !previousFinding){
       state.activeFinding = null;
+    } else {
+      var previousKey = findingKey(previousFinding);
+      var nextIndex = result.after.findings.findIndex(function(f){ return findingKey(f) === previousKey; });
+      state.activeFinding = nextIndex >= 0 ? nextIndex : null;
     }
     buildFlat();
   }
@@ -1191,6 +1203,13 @@ const DICTIONARY = [
   /* ---------- header ---------- */
   function renderHeader(){
     var r = result || { errors: 0, warnings: 0, notes: 0 };
+    if (result && result.after && result.after.findings){
+      r = {
+        errors: result.after.findings.filter(function(f){ return f.sev === "error"; }).length,
+        warnings: result.after.findings.filter(function(f){ return f.sev === "warning"; }).length,
+        notes: result.after.findings.filter(function(f){ return f.sev === "note"; }).length
+      };
+    }
     var b = [];
     if (!state.text) b.push('<span class="pill">no file</span>');
     else {
@@ -1608,10 +1627,6 @@ const DICTIONARY = [
     var errCount = result.after.findings.filter(function(f){ return f.sev === "error"; }).length;
     var warnCount = result.after.findings.filter(function(f){ return f.sev === "warning"; }).length;
     var noteCount = result.after.findings.filter(function(f){ return f.sev === "note"; }).length;
-    var fmtSecs = function(v){
-      var s = Math.max(0, Math.round(Number(v) || 0));
-      return s + "s";
-    };
     var fmtRange = function(lo, hi){
       if (!isFinite(lo) || !isFinite(hi)) return "—";
       return (Math.round(lo * 10) / 10).toFixed(1) + " → " + (Math.round(hi * 10) / 10).toFixed(1);
@@ -1629,7 +1644,7 @@ const DICTIONARY = [
     h += '<div class="stats-cards">' +
       '<div class="stats-card"><div class="k">Lines touched</div><div class="v accent">' + touched + "</div></div>" +
       '<div class="stats-card"><div class="k">Runtime</div><div class="v">' + fmtDur(a.runtime) + "</div></div>" +
-      '<div class="stats-card"><div class="k">Saved</div><div class="v ok">' + fmtSecs(runtimeSaved) + "</div></div>" +
+      '<div class="stats-card"><div class="k">Saved</div><div class="v ok">' + fmtDur(runtimeSaved) + "</div></div>" +
       "</div>";
     h += "<table class='metrics'><tr><th>Metric</th><th style='text-align:right'>Before</th><th style='text-align:right'>After</th></tr>" +
       row("Lines", b.lines, a.lines, "same", b.lines, a.lines) +
@@ -1723,7 +1738,7 @@ const DICTIONARY = [
     renderRows();
     renderCounts();
     renderDetail();
-    if (!(ae && $("pane").contains(ae))) renderPane();
+    renderPane();
   }
   function recompute(){
     compute();
@@ -2324,65 +2339,31 @@ const DICTIONARY = [
   }
 
   function jumpToLine(line){
-    var idx = flat.findIndex(function(e){ return e.kind === "row" && e.row.newLineNo === line; });
-    if (idx < 0) return;
+    var row = rowByNewLine(Number(line));
+    if (!row) return false;
+    state.filter = "all";
+    state.query = "";
+    if ($("q")) $("q").value = "";
+    Array.prototype.forEach.call($("filters").querySelectorAll("button"), function(button){
+      button.setAttribute("aria-pressed", button.dataset.f === "all" ? "true" : "false");
+    });
+    var section = result.sections.find(function(sec){ return sec.keys.indexOf(row.key) >= 0; });
+    if (section && state.manual.cuts.collapsed[section.id]){
+      delete state.manual.cuts.collapsed[section.id];
+    }
+    buildFlat();
+    var idx = flat.findIndex(function(e){ return e.kind === "row" && e.row.key === row.key; });
+    if (idx < 0) return false;
     $("scroller").scrollTop = Math.max(0, idx * ROW_H - $("scroller").clientHeight / 2);
-    var key = flat[idx].row.key;
-    state.sel.clear(); state.sel.add(key);
+    state.sel.clear();
+    state.sel.add(row.key);
     softRender(); renderDetail();
+    return true;
   }
 
   function rowByNewLine(line){
     var rows = result ? result.rows : [];
     return rows.find(function(r){ return r.newLineNo === line; }) || null;
-  }
-
-  function panelForPath(path){
-    if (!path) return null;
-    if (path === "safeZ" || path.indexOf("rapid") === 0 || path.indexOf("start") === 0 || path.indexOf("end") === 0) return "rapid";
-    if (path.indexOf("checks.") === 0) return "chk";
-    if (path.indexOf("machine.") === 0) return "mach";
-    return null;
-  }
-
-  function focusSettingField(path){
-    if (!path) return false;
-    var panel = panelForPath(path);
-    if (panel){
-      state.manual.cuts.collapsed["panel:" + panel] = false;
-      renderLeft();
-    }
-    var root = $("left");
-    if (!root) return false;
-    var sel = '[data-num="' + path + '"],[data-sel="' + path + '"],[data-txt="' + path + '"],[data-txtIn="' + path + '"],[data-sw="' + path + '"]';
-    var node = root.querySelector(sel);
-    if (!node) return false;
-    var target = node;
-    if (node.dataset && node.dataset.sw){
-      target = node.tagName.toLowerCase() === "label" ? (node.querySelector("input") || node) : node;
-    }
-    var shell = node.closest(".row") || node.closest(".card") || node;
-    shell.classList.remove("field-focus");
-    void shell.offsetWidth;
-    shell.classList.add("field-focus");
-    setTimeout(function(){ shell.classList.remove("field-focus"); }, 1300);
-    if (target && target.focus) target.focus();
-    if (target && target.scrollIntoView) target.scrollIntoView({ behavior: "smooth", block: "center" });
-    return true;
-  }
-
-  function findingFieldPath(f){
-    if (!f || !f.code) return null;
-    if (f.code === "feed-over-max") return "machine.maxFeed";
-    if (f.code === "rapid-below-safe") return "safeZ";
-    if (f.code === "below-min-z") return "machine.minZ";
-    if (f.code === "outside-envelope"){
-      if (/Y outside/i.test(f.msg || "")) return "machine.envelopeY";
-      return "machine.envelopeX";
-    }
-    if (f.code === "no-spindle") return "checks.spindle";
-    if (f.code === "no-feed") return "checks.feed";
-    return null;
   }
 
   function jumpToFinding(i){
@@ -2392,8 +2373,14 @@ const DICTIONARY = [
     state.activeFinding = i;
     renderPane();
     if (f.line) jumpToLine(Number(f.line));
-    var path = findingFieldPath(f);
-    if (path) focusSettingField(path);
+  }
+
+  function jumpToFixedLine(key, line){
+    state.activeFinding = null;
+    renderPane();
+    var row = key && result ? result.rows.find(function(r){ return r.key === key; }) : null;
+    if (row) jumpToLine(row.newLineNo);
+    else jumpToLine(Number(line));
   }
 
   function insertAfterKey(afterKey, text, opts){
@@ -2484,14 +2471,14 @@ const DICTIONARY = [
       if (/\bG20\b|\bG21\b/i.test(lineText)){ toast("This line already sets units."); jumpToFinding(i); return; }
       setEdit(row.key, "G21 " + lineText);
       toast("Added G21 to set units.");
-      jumpToFinding(i);
+      jumpToFixedLine(row.key, Number(f.line));
       return;
     }
     if (f.code === "no-distance-mode" && row){
       if (/\bG90\b|\bG91\b/i.test(lineText)){ toast("This line already sets distance mode."); jumpToFinding(i); return; }
       setEdit(row.key, "G90 " + lineText);
       toast("Added G90 to set absolute mode.");
-      jumpToFinding(i);
+      jumpToFixedLine(row.key, Number(f.line));
       return;
     }
     if (f.code === "no-spindle"){
@@ -2501,7 +2488,7 @@ const DICTIONARY = [
       var spindleLine = s ? ("M3 S" + fmtNum(s)) : "M3";
       if (insertBeforeLine(Number(f.line), spindleLine)) toast("Inserted spindle start before this cut.");
       else toast("A spindle start line is already present here.");
-      jumpToFinding(i);
+      jumpToFixedLine(row ? row.key : null, Number(f.line));
       return;
     }
     if (f.code === "no-feed"){
@@ -2511,13 +2498,13 @@ const DICTIONARY = [
         if (feedFix.changed){
           setEdit(row.key, feedFix.line);
           toast("Updated zero feed value on this line.");
-          jumpToFinding(i);
+          jumpToFixedLine(row.key, Number(f.line));
           return;
         }
       }
       if (insertBeforeLine(Number(f.line), "F" + fmtNum(feedVal))) toast("Inserted feed rate before this cut.");
       else toast("A feed rate line is already present here.");
-      jumpToFinding(i);
+      jumpToFixedLine(row ? row.key : null, Number(f.line));
       return;
     }
     if (f.code === "rapid-below-safe"){
@@ -2528,13 +2515,13 @@ const DICTIONARY = [
         if (rapidFix.changed){
           setEdit(row.key, rapidFix.line);
           toast("Raised this rapid to Safe Z.");
-          jumpToFinding(i);
+          jumpToFixedLine(row.key, Number(f.line));
           return;
         }
       }
       if (insertBeforeLine(Number(f.line), "G0 Z" + fmtNum(safe))) toast("Inserted a Safe Z retract before this rapid.");
       else toast("A Safe Z retract is already present here.");
-      jumpToFinding(i);
+      jumpToFixedLine(row ? row.key : null, Number(f.line));
       return;
     }
     if (f.code === "feed-over-max"){
@@ -2545,13 +2532,13 @@ const DICTIONARY = [
         if (overFix.changed){
           setEdit(row.key, overFix.line);
           toast("Limited feed to the machine maximum.");
-          jumpToFinding(i);
+          jumpToFixedLine(row.key, Number(f.line));
           return;
         }
       }
       if (insertBeforeLine(Number(f.line), "F" + fmtNum(maxFeed))) toast("Inserted max feed before this line.");
       else toast("No automatic feed change was needed.");
-      jumpToFinding(i);
+      jumpToFixedLine(row ? row.key : null, Number(f.line));
       return;
     }
     if (f.code === "below-min-z"){
@@ -2562,13 +2549,13 @@ const DICTIONARY = [
         if (minFix.changed){
           setEdit(row.key, minFix.line);
           toast("Raised Z to the machine minimum.");
-          jumpToFinding(i);
+          jumpToFixedLine(row.key, Number(f.line));
           return;
         }
       }
       if (insertBeforeLine(Number(f.line), "G0 Z" + fmtNum(minZ))) toast("Inserted a minimum-Z retract before this line.");
       else toast("No automatic Z change was needed.");
-      jumpToFinding(i);
+      jumpToFixedLine(row ? row.key : null, Number(f.line));
       return;
     }
     if (f.code === "outside-envelope"){
@@ -2594,7 +2581,7 @@ const DICTIONARY = [
         if (changed){
           setEdit(row.key, buildLine(words, bxy.comments));
           toast("Clamped coordinates to the machine envelope.");
-          jumpToFinding(i);
+          jumpToFixedLine(row.key, Number(f.line));
           return;
         }
       }
@@ -2607,13 +2594,13 @@ const DICTIONARY = [
       if (/\bM0\b/i.test(next)){ toast("A pause already follows this tool change."); jumpToFinding(i); return; }
       if (insertAfterKey(row ? row.key : null, "M0 (pause for tool change)", { atFront: true, allowDuplicate: true })) toast("Inserted M0 pause after the tool change.");
       else toast("That pause is already present.");
-      jumpToFinding(i);
+      jumpToFixedLine(row ? row.key : null, Number(f.line));
       return;
     }
     if (f.code === "no-end"){
       if (appendLine("M30")) toast("Appended M30 at the end of the program.");
       else toast("M30 is already at the end.");
-      jumpToFinding(i);
+      jumpToFixedLine(row ? row.key : null, Number(f.line));
       return;
     }
     if (f.code === "spindle-left-on"){
@@ -2621,13 +2608,13 @@ const DICTIONARY = [
       var ok = endIdx >= 0 ? insertBeforeLine(endIdx + 1, "M5") : appendLine("M5");
       if (ok) toast("Inserted M5 spindle stop before program end.");
       else toast("M5 is already present.");
-      jumpToFinding(i);
+      jumpToFixedLine(row ? row.key : null, Number(f.line));
       return;
     }
     if (f.code === "g92-shift"){
       if (appendLine("G92.1")) toast("Appended G92.1 to cancel the G92 shift.");
       else toast("G92.1 is already present.");
-      jumpToFinding(i);
+      jumpToFixedLine(row ? row.key : null, Number(f.line));
       return;
     }
     if (f.code === "arc-mixed" && row){
@@ -2639,7 +2626,7 @@ const DICTIONARY = [
       if (!fixed || fixed === lineText.trim()){ toast("No automatic arc rewrite was needed."); jumpToFinding(i); return; }
       setEdit(row.key, fixed);
       toast("Removed R from the arc to keep I/J only.");
-      jumpToFinding(i);
+      jumpToFixedLine(row.key, Number(f.line));
       return;
     }
     jumpToFinding(i);
