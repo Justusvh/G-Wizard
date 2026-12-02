@@ -92,7 +92,7 @@
 function defaultSettings(){
   return {
     safeZ: 5,
-    rapidify: true, rapidMinLen: 0,
+    rapidify: true,
     ioEnabled: true, startMode: "replace", endMode: "replace",
     startupCode: "G21\nG90\nG94\nG17\nG54\nM5",
     shutdownCode: "M5\nM9\nG0 Z10\nM30",
@@ -658,7 +658,6 @@ function applyRapids(items, s){
   if (!s.rapidify) return items;
   const live = liveInterpret(items, s.machine);
   const safeZ = Number(s.safeZ) || 0;
-  const minLen = Number(s.rapidMinLen) || 0;
   let outMode = null;
 
   for (const it of live){
@@ -673,8 +672,7 @@ function applyRapids(items, s){
     const straightUp = r.dxy < 0.001 && r.dz > 0;
     const endsAbove = r.to.z >= safeZ - 1e-9;
     const startsAbove = r.from.z >= safeZ - 1e-9;
-    let rapid = endsAbove && (straightUp || startsAbove);
-    if (rapid && Math.hypot(r.dxy, r.dz) < minLen) rapid = false;
+    const rapid = endsAbove && (straightUp || startsAbove);
 
     if (explicit === 0){ outMode = 0; continue; }
     if (rapid){
@@ -1192,7 +1190,6 @@ const DICTIONARY = [
       html += card("rapid", "Rapid moves", s.rapidify,
       sw("rapidify", s.rapidify, "Enabled") +
       num("Safe Z (mm)", "safeZ", s.safeZ, 0.5) +
-      num("Minimum length", "rapidMinLen", s.rapidMinLen, 1) +
       '<button class="btn sm" id="detectZ" style="align-self:flex-start">Auto-detect safe Z</button>' +
       '<div class="note">Moves that stay at or above safe Z become G0; anything that drops below is forced back to G1.</div>',
       "rapidify");
@@ -1689,6 +1686,17 @@ const DICTIONARY = [
 
   /* ---------- profiles ---------- */
   function getProfiles(){ return loadJSON(LS.profiles) || []; }
+  function profileNameKey(name){
+    return String(name == null ? "" : name).trim().toLowerCase();
+  }
+  function findProfileIndexByName(list, name){
+    var key = profileNameKey(name);
+    if (!key) return -1;
+    for (var i = 0; i < list.length; i++){
+      if (profileNameKey(list[i] && list[i].name) === key) return i;
+    }
+    return -1;
+  }
   function renderProfiles(){
     var list = getProfiles();
     var sel = $("profilesSelect");
@@ -1701,6 +1709,15 @@ const DICTIONARY = [
     if (!p) return;
     pushHistory();
     state.settings = Object.assign(defaultSettings(), p.config || {});
+    state.settings.tc = Object.assign(defaultSettings().tc, (p.config && p.config.tc) || {});
+    state.settings.machine = Object.assign(defaultSettings().machine, (p.config && p.config.machine) || {});
+    state.settings.checks = Object.assign(defaultSettings().checks, (p.config && p.config.checks) || {});
+    state.settings.startDetect = Object.assign(defaultSettings().startDetect, (p.config && p.config.startDetect) || {});
+    state.settings.endDetect = Object.assign(defaultSettings().endDetect, (p.config && p.config.endDetect) || {});
+    if (state.settings.startDetect.mode !== "auto" && state.settings.startDetect.mode !== "count") state.settings.startDetect.mode = "auto";
+    if (state.settings.endDetect.mode !== "auto" && state.settings.endDetect.mode !== "count") state.settings.endDetect.mode = "auto";
+    state.settings.startDetect.count = Math.max(1, Math.round(Number(state.settings.startDetect.count) || 1));
+    state.settings.endDetect.count = Math.max(1, Math.round(Number(state.settings.endDetect.count) || 1));
     state.settings.processingModules = normalizeProfileModules(state.settings);
     renderProfileMenu();
     renderLeft();
@@ -2397,6 +2414,7 @@ const DICTIONARY = [
     pushHistory();
     state.settings.safeZ = best;
     recompute();
+    renderLeft();
     toast("Safe Z set to " + best + " mm");
   }
 
@@ -2413,11 +2431,15 @@ const DICTIONARY = [
       if (!pick){ toast("Choose a valid profile to replace."); return; }
       name = pick.name;
     }
-    var existing = list.findIndex(function(p){ return p.name === name; });
+    var existing = findProfileIndexByName(list, name);
     var config = JSON.parse(JSON.stringify(state.settings));
     config.processingModules = normalizeProfileModules(state.settings);
     var entry = { name: name, config: config };
     if (replaceIdx >= 0 && list[replaceIdx]){
+      if (existing >= 0 && existing !== replaceIdx){
+        toast('A profile named "' + name + '" already exists. Select it first if you want to replace it.');
+        return;
+      }
       list[replaceIdx] = entry;
     } else if (existing >= 0){
       if (!confirm("A profile with that name exists. Overwrite it?")) return;

@@ -9,7 +9,7 @@ The file `base44 Example.html` that was in your repository is already implementi
 function defaultSettings(){
   return {
     safeZ: 5,
-    rapidify: true, rapidMinLen: 0, autoDetectSafeZ: false,
+    rapidify: true,
     ioEnabled: true, startMode: "replace", endMode: "replace",
     startupCode: "G21\nG90\nG94\nG17\nG54\nM5",
     shutdownCode: "M5\nM9\nG0 Z10\nM30",
@@ -30,7 +30,6 @@ function defaultSettings(){
 
 **Rapid Moves Card:**
 - safeZ = 5 mm ✓
-- rapidMinLen = 0 ✓
 - Button "Auto-detect safe Z" ✓
 - Note: "Moves that stay at or above safe Z become G0; anything that drops below is forced back to G1." ✓
 

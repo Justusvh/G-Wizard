@@ -177,7 +177,6 @@
     <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
     <tr><td>Enabled</td><td class="num">on</td><td>Turn on/off the G1 → G0 conversion.</td></tr>
     <tr><td>Safe Z (mm)</td><td class="num">5</td><td>Travel is considered clear above this height.</td></tr>
-    <tr><td>Minimum length</td><td class="num">0</td><td>Moves shorter than this stay as G1.</td></tr>
     <tr><td>Auto-detect safe Z</td><td>off</td><td>Scans free XY rapids for common Z levels.</td></tr>
   </table>
 
@@ -275,15 +274,12 @@ straightUp = dxy &lt; 0.001 AND dz &gt; 0
 # Is it safe travel?
 safe = to.z &ge; safeZ AND (straightUp OR from.z &ge; safeZ)
 
-# Long enough move?
-longEnough = sqrt(dxy² + dz²) &ge; minimum length
-
 # Decision:
 if block has no axis:        remember mode, do nothing
 if motion is 0 or 1:         forget mode (arc/canned cycle)
 if block doesn't move:      remember explicit mode, do nothing
 if explicit G0:             leave as-is
-if safe AND long enough:    retag to G0, output = rapid
+if safe:                     retag to G0, output = rapid
 else if source was G1 and output &ne; feed: retag to G1 (modal repair)
 output mode = feed</code></pre>
 

@@ -4,7 +4,7 @@
 
 ### Core Settings (defaultSettings function):
 - `safeZ: 5` ✓ already set
-- `rapidify: true`, `rapidMinLen: 0`, `autoDetectSafeZ: false` ✓
+- `rapidify: true` ✓
 - `ioEnabled: true`, `startMode: "replace"`, `endMode: "replace"` ✓
 - `startupCode: "G21\nG90\nG94\nG17\nG54\nM5"` ✓
 - `shutdownCode: "M5\nM9\nG0 Z10\nM30"` ✓

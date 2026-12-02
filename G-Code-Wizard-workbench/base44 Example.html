@@ -205,7 +205,7 @@
 function defaultSettings(){
   return {
     safeZ: 5,
-    rapidify: true, rapidMinLen: 0,
+    rapidify: true,
     ioEnabled: true, startMode: "replace", endMode: "replace",
     startupCode: "G21\nG90\nG94\nG17\nG54\nM5",
     shutdownCode: "M5\nM9\nG0 Z10\nM30",
@@ -712,7 +712,6 @@ function applyRapids(items, s){
   if (!s.rapidify) return items;
   const live = liveInterpret(items, s.machine);
   const safeZ = Number(s.safeZ) || 0;
-  const minLen = Number(s.rapidMinLen) || 0;
   let outMode = null;
 
   for (const it of live){
@@ -727,8 +726,7 @@ function applyRapids(items, s){
     const straightUp = r.dxy < 0.001 && r.dz > 0;
     const endsAbove = r.to.z >= safeZ - 1e-9;
     const startsAbove = r.from.z >= safeZ - 1e-9;
-    let rapid = endsAbove && (straightUp || startsAbove);
-    if (rapid && Math.hypot(r.dxy, r.dz) < minLen) rapid = false;
+    const rapid = endsAbove && (straightUp || startsAbove);
 
     if (explicit === 0){ outMode = 0; continue; }
     if (rapid){
@@ -1190,7 +1188,6 @@ const DICTIONARY = [
     html += card("rapid", "Rapid moves", s.rapidify,
       sw("rapidify", s.rapidify, "Enabled") +
       num("Safe Z (mm)", "safeZ", s.safeZ, 0.5) +
-      num("Minimum length", "rapidMinLen", s.rapidMinLen, 1) +
       '<button class="btn sm" id="detectZ" style="align-self:flex-start">Auto-detect safe Z</button>' +
       '<div class="note">Moves that stay at or above safe Z become G0; anything that drops below is forced back to G1.</div>',
       "rapidify");
@@ -1897,6 +1894,7 @@ const DICTIONARY = [
     pushHistory();
     state.settings.safeZ = best;
     recompute();
+    renderLeft();
     toast("Safe Z set to " + best + " mm");
   }
 

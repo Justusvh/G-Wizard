@@ -683,7 +683,6 @@
   <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
   <tr><td>Enabled</td><td class="num">on</td><td>Turns the whole G1 → G0 conversion on or off.</td></tr>
   <tr><td>Safe Z (mm)</td><td class="num">5</td><td>The height above the work at which travel is considered clear. Everything is judged against this one number.</td></tr>
-  <tr><td>Minimum length</td><td class="num">0</td><td>Moves shorter than this stay as they are. Raise it to stop micro-retracts turning into rapids.</td></tr>
   <tr><td>Auto-detect safe Z</td><td>button</td><td>Scans the file for free XY rapids — a rapid that moves in XY with no Z change — and takes the most common of their Z levels as the safe height.</td></tr>
 </table>
 
@@ -783,13 +782,12 @@ M3 S12000                  ; optional, only when the spindle was running</code><
 <pre><code>dxy       = hypot(to.x - from.x, to.y - from.y)
 dz        = to.z - from.z
 straightUp = dxy &lt; 0.001 and dz &gt; 0
-safe       = to.z &gt;= safeZ and (straightUp or from.z &gt;= safeZ)
-long enough = hypot(dxy, dz) &gt;= minimum length</code></pre>
+safe       = to.z &gt;= safeZ and (straightUp or from.z &gt;= safeZ)</code></pre>
 <pre><code>if the block has no axis word:      remember the mode, do nothing
 if motion is not 0 or 1:            forget the mode (arc, canned cycle…)
 if the block does not move:         remember explicit mode, do nothing
 if the block is an explicit G0:     leave it, output mode = rapid
-if safe and long enough:            retag the block to G0, output mode = rapid
+if safe:                            retag the block to G0, output mode = rapid
 else if the source was G1
      and output mode is not feed:   retag the block to G1 (modal repair)
 output mode = feed</code></pre>

@@ -73,7 +73,6 @@ It lets you:
 - **Rapid moves**
   - Enabled switch
   - Safe Z
-  - Minimum length
   - **Auto-detect safe Z** button
 - **Start & stop blocks**
   - Replace/add/keep startup and shutdown blocks
@@ -149,4 +148,5 @@ It lets you:
 - Runs fully in-browser
 - No automatic upload
 - Settings, profiles, and saved jobs are stored in browser `localStorage` on your machine
+- Profile data is saved under the `gg.profiles.v1` localStorage key as JSON entries like `{ name, config }`
 
