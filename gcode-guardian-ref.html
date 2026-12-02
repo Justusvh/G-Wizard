@@ -159,6 +159,7 @@
     <li><strong>Offsets</strong> — shift absolute coordinates (skipped on <code>G53</code>, inside <code>G91</code>).</li>
     <li><strong>Feed & Speed</strong> — scale F and S words, clamp against maximum.</li>
     <li><strong>Coolant</strong> — rewrite/strip M7/M8/M9 commands.</li>
+    <li><strong>Spindle</strong> — rewrite/strip M3/M4/M5 and S words.</li>
     <li><strong>Rapids</strong> — convert G1 → G0 where safe travel occurs (section 7).</li>
     <li><strong>Manual edits</strong> — apply rewritten and deleted lines, line moves, inserted blocks.</li>
     <li><strong>Sections</strong> — split into bands: Setup, Cut, Move, Toolchange; reorder, hide, delete, collapse.</li>
@@ -185,8 +186,9 @@
     <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
     <tr><td>Start mode</td><td class="num">replace</td><td><code>replace</code> deletes header and inserts block; <code>add</code> prepends; <code>keep</code> ignores.</td></tr>
     <tr><td>Startup code</td><td class="num">see below</td><td>One line per instruction.</td></tr>
-    <tr><td>Detect start</td><td class="num">auto</td><td>Finds setup blocks (units, distance mode, plane, work offset, feed/speed, tool, spindle/coolant off, homing, Z-only retracts).</td></tr>
+    <tr><td>Detect start</td><td class="num">auto</td><td>Finds setup blocks automatically, or by line-number mode where the value is the first program line number (1-based).</td></tr>
     <tr><td>End mode</td><td class="num">replace</td><td>Replace tail with shutdown block.</td></tr>
+    <tr><td>Detect end</td><td class="num">auto</td><td>Finds shutdown automatically, or by line-number mode where the value is the first shutdown line number (1-based).</td></tr>
     <tr><td>Shutdown code</td><td class="num">see below</td><td>One line per instruction.</td></tr>
   </table>
 
@@ -208,14 +210,21 @@
     <tr><td>Mode</td><td class="num">off</td><td><code>off</code> rewrites M7/M8 → M9; <code>mist</code> to M7; <code>flood</code> to M8; <code>remove</code> drops command; <code>keep</code> ignores.</td></tr>
   </table>
 
-  <h3>5.5 Coordinate offset</h3>
+  <h3>5.5 Spindle</h3>
+  <table>
+    <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
+    <tr><td>Enabled</td><td class="num">off</td><td>Turn on/off spindle processing.</td></tr>
+    <tr><td>Mode</td><td class="num">off</td><td><code>off</code> rewrites M3/M4 → M5; <code>cw</code> to M3; <code>ccw</code> to M4; <code>remove</code> drops spindle commands; <code>keep</code> ignores. S words are removed when spindle processing runs.</td></tr>
+  </table>
+
+  <h3>5.6 Coordinate offset</h3>
   <table>
     <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
     <tr><td>Enabled</td><td class="num">off</td><td>Add offset to all absolute X/Y/Z motion.</td></tr>
     <tr><td>Shift X / Y / Z</td><td class="num">0 / 0 / 0</td><td>Added to absolute coordinates. Skipped on <code>G53</code>, inside <code>G91</code>.</td></tr>
   </table>
 
-  <h3>5.6 Manual tool change (M6)</h3>
+  <h3>5.7 Manual tool change (M6)</h3>
   <table>
     <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
     <tr><td>Enabled</td><td class="num">off</td><td>Add explicit T-change blocks.</td></tr>
@@ -233,7 +242,7 @@
 #   [Optional if spindle was on]
 #   M3 S12000</code></pre>
 
-  <h3>5.7 Machine limits (for time estimates and warnings)</h3>
+  <h3>5.8 Machine limits (for time estimates and warnings)</h3>
   <table>
     <tr><th>Setting</th><th>Default</th><th>Meaning</th></tr>
     <tr><td>Rapid rate</td><td class="num">5000 mm/min</td><td>Used for time calculations.</td></tr>
@@ -242,7 +251,7 @@
     <tr><td>Max feed</td><td class="num">6000 mm/min</td><td>F above this warns.</td></tr>
   </table>
 
-  <h3>5.8 Checker rules (silenced by switch)</h3>
+  <h3>5.9 Checker rules (silenced by switch)</h3>
   <table>
     <tr><th>Rule</th><th>Silences</th></tr>
     <tr><td>Ignore spindle state</td><td>"Cutting with spindle off"</td></tr>

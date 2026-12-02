@@ -101,8 +101,9 @@ function defaultSettings(){
     offsetsEnabled: false, offsetX: 0, offsetY: 0, offsetZ: 0,
     overrideEnabled: true, feedFactor: 100, spindleFactor: 100, maxFeed: 0,
     coolantEnabled: false, coolantMode: "off",
+    spindleEnabled: false, spindleMode: "off",
     toolChangeEnabled: false,
-    processingModules: { rapid: true, io: true, over: true, cool: true, off: true, tc: true, mach: true, chk: true },
+    processingModules: { rapid: true, io: true, over: true, cool: true, spn: true, off: true, tc: true, mach: true, chk: true },
     tc: { x: 0, y: 0, clearanceZ: 10, restoreSpindle: true },
     machine: { rapidRate: 5000, envelopeX: 300, envelopeY: 800, minZ: -100, maxFeed: 6000 },
     checks: { spindle: false, feed: false, rapidZ: false, limits: false }
@@ -283,7 +284,26 @@ function sectionTime(items){
 
 function opTitle(text){
   const b = parseBlock(text);
-  for (const c of b.comments) if (c && !/^[-=_*\s]+$/.test(c)) return c;
+  const looksLikeCoordinateComment = (s) => {
+    const toks = String(s || "").trim().split(/\s+/).filter(Boolean);
+    if (!toks.length) return false;
+    let hasCoordinateToken = false;
+    for (const t of toks){
+      if (/^[-+]?\d*\.?\d+$/.test(t)) continue;
+      const m = t.match(/^([A-Za-z])([-+]?\d*\.?\d+)?$/);
+      if (!m) return false;
+      const letter = m[1].toUpperCase();
+      const value = m[2];
+      if ("NGXYZABCUVWFIJKRSPQMTHDL".indexOf(letter) < 0 || value == null) return false;
+      hasCoordinateToken = true;
+    }
+    return hasCoordinateToken;
+  };
+  for (const c of b.comments){
+    if (!c || /^[-=_*\s]+$/.test(c)) continue;
+    if (looksLikeCoordinateComment(c)) continue;
+    return c;
+  }
   return null;
 }
 
@@ -418,13 +438,10 @@ function leadingCommentsEnd(recs){
 function detectStartupEnd(recs, s){
   const d = s.startDetect || {};
   const n = recs.length;
-  if (d.mode === "count") return Math.min(n, Math.max(0, Math.round(Number(d.count) || 0)));
-  if (d.mode === "marker"){
-    const m = String(d.marker || "").trim().toLowerCase();
-    if (m){
-      const i = recs.findIndex((r) => String(r.text || "").toLowerCase().includes(m));
-      if (i >= 0) return i;
-    }
+  if (d.mode === "count"){
+    const line = Math.round(Number(d.count) || 0);
+    if (line <= 0) return 0;
+    return Math.min(n, line - 1);
   }
   let end = leadingCommentsEnd(recs);
   const limit = Math.min(n, end + 40);
@@ -441,12 +458,10 @@ function detectStartupEnd(recs, s){
 function detectShutdownStart(recs, s){
   const d = s.endDetect || {};
   const n = recs.length;
-  if (d.mode === "count") return Math.max(0, n - Math.max(0, Math.round(Number(d.count) || 0)));
-  if (d.mode === "marker"){
-    const m = String(d.marker || "").trim().toLowerCase();
-    if (m){
-      for (let i = n - 1; i >= 0; i -= 1) if (String(recs[i].text || "").toLowerCase().includes(m)) return i;
-    }
+  if (d.mode === "count"){
+    const line = Math.round(Number(d.count) || 0);
+    if (line <= 0) return n;
+    return Math.min(n, line - 1);
   }
   let start = n;
   const floor = Math.max(0, n - 15);
@@ -538,7 +553,7 @@ function applyOffsets(items, s){
   if (!s.offsetsEnabled || (!dx && !dy && !dz)) return items;
   liveInterpret(items, s.machine);
   for (const it of items){
-    if (it.text === null || it.gen || !it.rec) continue;
+    if (it.text === null || !it.rec) continue;
     if (it.rec.motion === null || !it.rec.moved) continue;
     if (it.rec.block.words.some((w) => w.letter === "G" && w.value === 53)){
       it.notes = (it.notes || []).concat(["Offset skipped — machine coordinates (G53)"]); continue;
@@ -605,6 +620,36 @@ function applyCoolant(items, s){
     if (!body.trim()){ it.text = null; it.notes = (it.notes || []).concat(["Removed — coolant only"]); continue; }
     it.text = body + cm;
     it.notes = (it.notes || []).concat(["Coolant rewritten"]);
+  }
+  return items;
+}
+
+function applySpindle(items, s){
+  if (!s.spindleEnabled) return items;
+  const mode = s.spindleMode || "off";
+  if (mode === "keep") return items;
+  const spindleM = [3, 4, 5];
+  const target = mode === "off" ? 5 : mode === "cw" ? 3 : mode === "ccw" ? 4 : null;
+  liveInterpret(items, s.machine);
+  for (const it of items){
+    if (it.text === null || !it.rec) continue;
+    const hasSpindleM = it.rec.block.words.some((w) => w.letter === "M" && spindleM.includes(w.value));
+    const hasSpindleS = it.rec.block.words.some((w) => w.letter === "S");
+    if (!hasSpindleM && !hasSpindleS) continue;
+    const words = [];
+    for (const w of it.rec.block.words){
+      if (w.letter === "S") continue;
+      if (w.letter === "M" && spindleM.includes(w.value)){
+        if (target !== null) words.push({ letter: "M", value: target });
+        continue;
+      }
+      words.push(w);
+    }
+    const body = words.map((w) => w.letter + fmtNum(w.value)).join(" ");
+    const cm = it.rec.block.comments.length ? " ; " + it.rec.block.comments.join(" ; ") : "";
+    if (!body.trim()){ it.text = null; it.notes = (it.notes || []).concat(["Removed — spindle only"]); continue; }
+    it.text = body + cm;
+    it.notes = (it.notes || []).concat(["Spindle rewritten"]);
   }
   return items;
 }
@@ -839,6 +884,10 @@ function processGcode(rawText, settings, manual){
   const s = Object.assign(defaultSettings(), settings || {});
   s.startDetect = Object.assign(defaultSettings().startDetect, (settings && settings.startDetect) || {});
   s.endDetect = Object.assign(defaultSettings().endDetect, (settings && settings.endDetect) || {});
+  if (s.startDetect.mode !== "auto" && s.startDetect.mode !== "count") s.startDetect.mode = "auto";
+  if (s.endDetect.mode !== "auto" && s.endDetect.mode !== "count") s.endDetect.mode = "auto";
+  s.startDetect.count = Math.max(1, Math.round(Number(s.startDetect.count) || 1));
+  s.endDetect.count = Math.max(1, Math.round(Number(s.endDetect.count) || 1));
   s.tc = Object.assign(defaultSettings().tc, (settings && settings.tc) || {});
   s.machine = Object.assign(defaultSettings().machine, (settings && settings.machine) || {});
   s.checks = Object.assign(defaultSettings().checks, (settings && settings.checks) || {});
@@ -859,6 +908,7 @@ function processGcode(rawText, settings, manual){
   items = applyOffsets(items, s);
   items = applyOverrides(items, s);
   items = applyCoolant(items, s);
+  items = applySpindle(items, s);
   items = applyRapids(items, s);
   items = applyManual(items, manual);
   const cut = applyCuts(items, manual, s.machine);
@@ -1100,7 +1150,7 @@ const DICTIONARY = [
   }
 
   function defaultProfileModules(){
-    return { rapid: true, io: true, over: true, cool: true, off: true, tc: true, mach: true, chk: true };
+    return { rapid: true, io: true, over: true, cool: true, spn: true, off: true, tc: true, mach: true, chk: true };
   }
   function normalizeProfileModules(settings){
     var def = defaultProfileModules();
@@ -1129,6 +1179,7 @@ const DICTIONARY = [
           '<label class="profile-item"><input type="checkbox" data-profile-module="io"> Start &amp; stop blocks</label>' +
           '<label class="profile-item"><input type="checkbox" data-profile-module="over"> Feed &amp; speed</label>' +
           '<label class="profile-item"><input type="checkbox" data-profile-module="cool"> Coolant</label>' +
+          '<label class="profile-item"><input type="checkbox" data-profile-module="spn"> Spindle</label>' +
           '<label class="profile-item"><input type="checkbox" data-profile-module="off"> Offsets</label>' +
           '<label class="profile-item"><input type="checkbox" data-profile-module="tc"> Manual tool change</label>' +
           '<label class="profile-item"><input type="checkbox" data-profile-module="mach"> Machine limits</label>' +
@@ -1151,20 +1202,16 @@ const DICTIONARY = [
       html += card("io", "Start &amp; stop blocks", s.ioEnabled,
       sels("Start", "startMode", s.startMode, [["replace", "Replace"], ["add", "Add in front"], ["keep", "Keep original"]]) +
       '<textarea class="code" data-txt="startupCode">' + esc(s.startupCode) + "</textarea>" +
-      sels("Detect start", "startDetect.mode", s.startDetect.mode, [["auto", "Automatic"], ["marker", "By marker"], ["count", "By line count"]]) +
-      (s.startDetect.mode === "marker"
-        ? '<div class="row"><span>Marker</span><input type="text" data-txt-in="startDetect.marker" value="' + esc(s.startDetect.marker) + '"></div>'
-        : s.startDetect.mode === "count"
-          ? num("Lines", "startDetect.count", s.startDetect.count, 1)
-          : "") +
+      sels("Detect start", "startDetect.mode", s.startDetect.mode, [["auto", "Automatic"], ["count", "By line number"]]) +
+      (s.startDetect.mode === "count"
+        ? num("Line number", "startDetect.count", s.startDetect.count, 1)
+        : "") +
       sels("End", "endMode", s.endMode, [["replace", "Replace"], ["add", "Add at end"], ["keep", "Keep original"]]) +
       '<textarea class="code" data-txt="shutdownCode">' + esc(s.shutdownCode) + "</textarea>" +
-      sels("Detect end", "endDetect.mode", s.endDetect.mode, [["auto", "Automatic"], ["marker", "By marker"], ["count", "By line count"]]) +
-      (s.endDetect.mode === "marker"
-        ? '<div class="row"><span>Marker</span><input type="text" data-txt-in="endDetect.marker" value="' + esc(s.endDetect.marker) + '"></div>'
-        : s.endDetect.mode === "count"
-          ? num("Lines", "endDetect.count", s.endDetect.count, 1)
-          : ""),
+      sels("Detect end", "endDetect.mode", s.endDetect.mode, [["auto", "Automatic"], ["count", "By line number"]]) +
+      (s.endDetect.mode === "count"
+        ? num("Line number", "endDetect.count", s.endDetect.count, 1)
+        : ""),
       "ioEnabled");
     }
 
@@ -1181,6 +1228,12 @@ const DICTIONARY = [
       html += card("cool", "Coolant", s.coolantEnabled,
       sels("Mode", "coolantMode", s.coolantMode, [["off", "Force off (M9)"], ["mist", "Force mist (M7)"], ["flood", "Force flood (M8)"], ["remove", "Remove commands"], ["keep", "Leave alone"]]),
       "coolantEnabled");
+    }
+
+    if (modules.spn){
+      html += card("spn", "Spindle", s.spindleEnabled,
+      sels("Mode", "spindleMode", s.spindleMode, [["off", "Force off (M5)"], ["cw", "Force clockwise (M3)"], ["ccw", "Force counter-clockwise (M4)"], ["remove", "Remove commands"], ["keep", "Leave alone"]]),
+      "spindleEnabled");
     }
 
     if (modules.off){
@@ -1765,7 +1818,11 @@ const DICTIONARY = [
           if ($("profileMenuBtn")) $("profileMenuBtn").setAttribute("aria-expanded", "true");
         }
       }
-      else if (t.dataset.sel){ setPath(state.settings, t.dataset.sel, t.value); recompute(); }
+      else if (t.dataset.sel){
+        setPath(state.settings, t.dataset.sel, t.value);
+        recompute();
+        if (t.dataset.sel === "startDetect.mode" || t.dataset.sel === "endDetect.mode") renderLeft();
+      }
     });
     $("left").addEventListener("input", function(e){
       var t = e.target;
@@ -2044,15 +2101,21 @@ const DICTIONARY = [
     if (path) focusSettingField(path);
   }
 
-  function insertAfterKey(afterKey, text){
+  function insertAfterKey(afterKey, text, opts){
+    opts = opts || {};
     var cleaned = String(text || "").trim();
     if (!cleaned) return false;
     var exists = state.manual.inserts.some(function(ins){
       return ins.afterKey === afterKey && String(ins.text || "").trim().toUpperCase() === cleaned.toUpperCase();
     });
-    if (exists) return false;
+    if (exists && !opts.allowDuplicate) return false;
     pushHistory();
-    state.manual.inserts.push({ id: "ins" + Date.now() + "-" + Math.floor(Math.random() * 9999), afterKey: afterKey, text: cleaned });
+    var entry = { id: "ins" + Date.now() + "-" + Math.floor(Math.random() * 9999), afterKey: afterKey, text: cleaned };
+    if (opts.atFront){
+      var first = state.manual.inserts.findIndex(function(ins){ return ins.afterKey === afterKey; });
+      if (first >= 0) state.manual.inserts.splice(first, 0, entry);
+      else state.manual.inserts.push(entry);
+    } else state.manual.inserts.push(entry);
     recompute();
     return true;
   }
@@ -2247,7 +2310,7 @@ const DICTIONARY = [
     if (f.code === "tool-change-no-pause"){
       var next = (result.modifiedLines && result.modifiedLines[Number(f.line)]) || "";
       if (/\bM0\b/i.test(next)){ toast("A pause already follows this tool change."); jumpToFinding(i); return; }
-      if (insertAfterKey(row ? row.key : null, "M0 (pause for tool change)")) toast("Inserted M0 pause after the tool change.");
+      if (insertAfterKey(row ? row.key : null, "M0 (pause for tool change)", { atFront: true, allowDuplicate: true })) toast("Inserted M0 pause after the tool change.");
       else toast("That pause is already present.");
       jumpToFinding(i);
       return;
@@ -2412,6 +2475,12 @@ const DICTIONARY = [
     state.settings.tc = Object.assign(defaultSettings().tc, saved.tc || {});
     state.settings.machine = Object.assign(defaultSettings().machine, saved.machine || {});
     state.settings.checks = Object.assign(defaultSettings().checks, saved.checks || {});
+    state.settings.startDetect = Object.assign(defaultSettings().startDetect, saved.startDetect || {});
+    state.settings.endDetect = Object.assign(defaultSettings().endDetect, saved.endDetect || {});
+    if (state.settings.startDetect.mode !== "auto" && state.settings.startDetect.mode !== "count") state.settings.startDetect.mode = "auto";
+    if (state.settings.endDetect.mode !== "auto" && state.settings.endDetect.mode !== "count") state.settings.endDetect.mode = "auto";
+    state.settings.startDetect.count = Math.max(1, Math.round(Number(state.settings.startDetect.count) || 1));
+    state.settings.endDetect.count = Math.max(1, Math.round(Number(state.settings.endDetect.count) || 1));
   } else {
     state.settings.processingModules = defaultProfileModules();
   }
